@@ -11,7 +11,7 @@ include("solve.jl")
 export PlanarGeometry
 export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional
 export PicardIterationSolver
-export PrintInfoCallback, PrintΩCallback, PlotCallback
+export SleepCallback, PrintInfoCallback, PrintΩCallback, PlotCallback
 export solve
 
 end # module ClassicalDFT

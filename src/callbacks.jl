@@ -1,5 +1,13 @@
 using PlotlyJS
 
+struct SleepCallback <: AbstractCallback
+    seconds::Number
+end
+
+function(callback::SleepCallback)(args::CallbackArgs)
+    sleep(callback.seconds)
+end
+
 struct PrintInfoCallback <: AbstractCallback end
 
 function (callback::PrintInfoCallback)(args::CallbackArgs)
