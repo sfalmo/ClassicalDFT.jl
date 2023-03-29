@@ -5,7 +5,7 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function solve(solver::PicardIterationSolver, functional::AbstractFunctional, Vext::AbstractArray, μ::Number; tol::Number=1e-7, maxiter::Integer=1000, callbacks=[])
+function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-7, maxiter::Integer=1000, callbacks::Vector{AbstractCallback}=[])
     ρ = similar(functional.geom)
     fill!(ρ, 0.5)
     c₁ = c₁_func(functional)
