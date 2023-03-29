@@ -9,7 +9,7 @@ include("callbacks.jl")
 include("solve.jl")
 
 export PlanarGeometry
-export RosenfeldFMTFunctional
+export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional
 export PicardIterationSolver
 export PrintInfoCallback, PrintΩCallback, PlotCallback
 export solve
