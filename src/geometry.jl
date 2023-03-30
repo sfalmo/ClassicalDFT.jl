@@ -11,15 +11,21 @@ function one(geom::AbstractGeometry)
 end
 
 struct PlanarGeometry <: AbstractGeometry
-    zs::AbstractArray
-    integrate::Function
-    conv::Function
-    function PlanarGeometry(L::Number, dz::Rational; usefft=true)
+    zs::Vector{<:Real}
+    dz::Real
+    fftconv::Bool
+    function PlanarGeometry(L::Number, dz::Rational; fftconv=true)
         zs = float(collect(dz//2:dz:L-dz//2))
-        conv = usefft ? (f, g) -> conv1d_fft(f, g, dz) : (f, g) -> conv1d_direct(f, g, dz)
-        integrate(f) = dz * sum(f)
-        new(zs, integrate, conv)
+        new(zs, dz, fftconv)
     end
+end
+
+function conv_func(geom::PlanarGeometry)
+    (f, g) -> conv1d(f, g, geom.dz; fft=geom.fftconv)
+end
+
+function integrate_func(geom::PlanarGeometry)
+    (f) -> geom.dz * sum(f)
 end
 
 similar(geom::PlanarGeometry) = similar(geom.zs)

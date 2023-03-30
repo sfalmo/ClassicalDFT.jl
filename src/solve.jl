@@ -1,3 +1,8 @@
+function ρ_init(functional; ρb=0.5)
+    ρ = similar(functional.geom)
+    fill!(ρ, ρb)
+end
+
 struct PicardIterationSolver <: AbstractSolver
     α
     function PicardIterationSolver(; α=0.05)
@@ -5,9 +10,8 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{AbstractCallback}=[])
-    ρ = similar(functional.geom)
-    fill!(ρ, 0.5)
+function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks=[])
+    ρ = ρ_init(functional)
     c₁ = c₁_func(functional)
     for i = 1:maxiter
         residue = update!(ρ, c₁, Vext, μ; solver)

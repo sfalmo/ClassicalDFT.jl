@@ -6,47 +6,49 @@ struct FMTWeights
     δn⃗_δρ::Dict{Int,AbstractArray}
 end
 
+ω_funcs(::Type{PlanarGeometry}) = Dict(
+    0 => (z, R) -> 1 / (2R),
+    1 => (z, R) -> 1 / 2,
+    2 => (z, R) -> 2π * R,
+    3 => (z, R) -> π * (R^2 - z^2)
+)
+ω⃗_funcs(::Type{PlanarGeometry}) = Dict(
+    1 => (z, R) -> [z / (2R)],
+    2 => (z, R) -> [2π * z]
+)
+
 function FMTWeights(geom::PlanarGeometry; R=0.5)
-    # Correct possible dz/2 offset
-    zs = geom.zs .- geom.zs[1]
-    ω_funcs = Dict(
-        2 => (z, R) -> 2π * R,
-        3 => (z, R) -> π * (R^2 - z^2)
-    )
-    ω⃗_funcs = Dict(
-        2 => (z, R) -> 2π * z
-    )
+    zs = geom.zs .- geom.zs[1] # correct possible dz/2 offset
     ω = Dict()
     ω⃗ = Dict()
-    for k in keys(ω_funcs)
-        ω[k] = ω_funcs[k].(zs, R)
-        ω[k][zs.>R] .= 0
-        ω[k] .+= [0; reverse(ω[k])[1:end-1]]
+    ω_f = ω_funcs(PlanarGeometry)
+    ω⃗_f = ω⃗_funcs(PlanarGeometry)
+    for a in keys(ω_f)
+        ω[a] = ω_f[a].(zs, R)
+        ω[a][zs.>R] .= [zero(ω[a][1])]
+        ω[a][2:end] += reverse(ω[a])[1:end-1]
     end
-    for k in keys(ω⃗_funcs)
-        ω⃗[k] = ω⃗_funcs[k].(zs, R)
-        ω⃗[k][zs.>R] .= 0
-        ω⃗[k] .-= [0; reverse(ω⃗[k])[1:end-1]]
+    for a in keys(ω⃗_f)
+        ω⃗[a] = ω⃗_f[a].(zs, R)
+        ω⃗[a][zs.>R] .= [zero(ω⃗[a][1])]
+        ω⃗[a][2:end] -= reverse(ω⃗[a])[1:end-1]
     end
-    ω[0] = ω[2] ./ (4π * R^2)
-    ω[1] = ω[2] ./ (4π * R)
-    ω⃗[1] = ω⃗[2] ./ (4π * R)
-    δn_δρ = Dict((k, v) for (k, v) in ω)
-    δn⃗_δρ = Dict((k, -v) for (k, v) in ω⃗)
+    δn_δρ = Dict(a => s for (a, s) in ω)
+    δn⃗_δρ = Dict(a => -v for (a, v) in ω⃗)
     FMTWeights(geom, ω, ω⃗, δn_δρ, δn⃗_δρ)
 end
 
 function weighted_densities(weights::FMTWeights, ρ::AbstractArray)
-    conv = weights.geom.conv
+    conv = conv_func(weights.geom)
     ω = weights.ω
     ω⃗ = weights.ω⃗
     n = Dict()
     n⃗ = Dict()
-    for k in keys(ω)
-        n[k] = conv(ρ, ω[k])
+    for a in keys(ω)
+        n[a] = conv(ρ, ω[a])
     end
-    for k in keys(ω⃗)
-        n⃗[k] = conv(ρ, ω⃗[k])
+    for a in keys(ω⃗)
+        n⃗[a] = conv(ρ, ω⃗[a])
     end
     n, n⃗
 end
