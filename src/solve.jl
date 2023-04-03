@@ -12,6 +12,7 @@ end
 
 function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks=[])
     ρ = ρ_init(functional)
+    ρ[Vext.==Inf] .= 0
     c₁ = c₁_func(functional)
     for i = 1:maxiter
         residue = update!(ρ, c₁, Vext, μ; solver)

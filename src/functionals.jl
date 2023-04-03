@@ -115,15 +115,17 @@ function c₁_func(functional::AbstractFMTFunctional)::Function
     δn⃗_δρ = weights.δn⃗_δρ
     ∂ϕ_∂n = functional.∂ϕ_∂n
     ∂ϕ_∂n⃗ = functional.∂ϕ_∂n⃗
-    function (ρ::AbstractArray)
-        result = zero(ρ)
-        n, n⃗ = weighted_densities(weights, ρ)
-        for a in keys(ω)
-            result .-= conv(∂ϕ_∂n[a](n, n⃗), δn_δρ[a])
-        end
-        for a in keys(ω⃗)
-            result .-= convdot(∂ϕ_∂n⃗[a](n, n⃗), δn⃗_δρ[a])
-        end
-        result
+function (ρ::AbstractArray)
+    result = zero(ρ)
+    n, n⃗ = weighted_densities(weights, ρ)
+    for a in keys(ω)
+        ∂ϕ_∂na = ∂ϕ_∂n[a](n, n⃗)
+        result .-= conv(replace!(x -> isnan(x) ? 0 : x, ∂ϕ_∂na), δn_δρ[a])
     end
+    for a in keys(ω⃗)
+        ∂ϕ_∂n⃗a = ∂ϕ_∂n⃗[a](n, n⃗)
+        result .-= convdot(replace!(x -> any(isnan, x) ? zero(x) : x, ∂ϕ_∂n⃗a), δn⃗_δρ[a])
+    end
+    result
+end
 end
