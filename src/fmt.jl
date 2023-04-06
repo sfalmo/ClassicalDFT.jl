@@ -30,11 +30,11 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
     end
     ω_linindep_keys = collect(keys(ω))
     ω⃗_linindep_keys = collect(keys(ω⃗))
-    function fill_lindep!(n, n⃗)
-        n[0] = n[2] ./ (4π * R^2)
-        n[1] = n[2] ./ (4π * R)
-        n⃗[1] = n⃗[2] ./ (4π * R)
-        n, n⃗
+    function fill_lindep!(s, v⃗)
+        s[0] = s[2] ./ (4π * R^2)
+        s[1] = s[2] ./ (4π * R)
+        v⃗[1] = v⃗[2] ./ (4π * R)
+        s, v⃗
     end
     fill_lindep!(ω, ω⃗)
     δn_δρ = Dict(a => s for (a, s) in ω)
@@ -62,11 +62,11 @@ function FMTWeights(geom::SphericalGeometryIntegratedOut; R=0.5)
     end
     ω_linindep_keys = collect(keys(ω))
     ω⃗_linindep_keys = collect(keys(ω⃗))
-    function fill_lindep!(n, n⃗)
-        n[0] = n[2] / (4π * R^2)
-        n[1] = n[2] / (4π * R)
-        n⃗[1] = n⃗[2] / (4π * R)
-        n, n⃗
+    function fill_lindep!(s, v⃗)
+        s[0] = s[2] / (4π * R^2)
+        s[1] = s[2] / (4π * R)
+        v⃗[1] = v⃗[2] / (4π * R)
+        s, v⃗
     end
     fill_lindep!(ω, ω⃗)
     δn_δρ = Dict(a => s for (a, s) in ω)
@@ -76,16 +76,14 @@ end
 
 function weighted_densities(weights::FMTWeights, ρ::AbstractArray)
     conv = conv_func(weights.geom)
-    ω = weights.ω
-    ω⃗ = weights.ω⃗
     n = Dict()
     n⃗ = Dict()
     mask!(ρ, weights.geom)
     for a in weights.ω_linindep_keys
-        n[a] = mask!(conv(ρ, ω[a]), weights.geom)
+        n[a] = mask!(conv(ρ, weights.ω[a]), weights.geom)
     end
     for a in weights.ω⃗_linindep_keys
-        n⃗[a] = mask!(conv(ρ, ω⃗[a]), weights.geom)
+        n⃗[a] = mask!(conv(ρ, weights.ω⃗[a]), weights.geom)
     end
     weights.fill_lindep!(n, n⃗)
     n, n⃗
