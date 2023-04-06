@@ -89,43 +89,43 @@ struct WhiteBearMkIIFMTFunctional <: AbstractFMTFunctional
 end
 
 function Ω_func(functional::AbstractFMTFunctional)::Function
-    fexc = fexc_func(functional)
+    Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
     function (ρ::AbstractArray, Vext::AbstractArray, μ::Number)
-        integrate((ρ.*(log.(ρ).-1.0)+fexc(ρ)+ρ.*(Vext.-μ))[isfinite.(Vext)])
+        Fexc(ρ) + integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[isfinite.(Vext)])
     end
 end
 
-function fexc_func(functional::AbstractFMTFunctional)::Function
+function Fexc_func(functional::AbstractFMTFunctional)::Function
     weights = functional.weights
     ϕ = functional.ϕ
+    integrate = integrate_func(functional.geom)
     function (ρ::AbstractArray)
         n, n⃗ = weighted_densities(weights, ρ)
-        ϕ(n, n⃗)
+        integrate(ϕ(n, n⃗))
     end
 end
 
 function c₁_func(functional::AbstractFMTFunctional)::Function
     weights = functional.weights
     conv = conv_func(functional.geom)
-    convdot = convdot_func(conv)
     ω = weights.ω
     ω⃗ = weights.ω⃗
     δn_δρ = weights.δn_δρ
     δn⃗_δρ = weights.δn⃗_δρ
     ∂ϕ_∂n = functional.∂ϕ_∂n
     ∂ϕ_∂n⃗ = functional.∂ϕ_∂n⃗
-function (ρ::AbstractArray)
-    result = zero(ρ)
-    n, n⃗ = weighted_densities(weights, ρ)
-    for a in keys(ω)
-        ∂ϕ_∂na = ∂ϕ_∂n[a](n, n⃗)
-        result .-= conv(replace!(x -> isnan(x) ? 0 : x, ∂ϕ_∂na), δn_δρ[a])
+    function (ρ::AbstractArray)
+        result = zero(ρ)
+        n, n⃗ = weighted_densities(weights, ρ)
+        for a in keys(ω)
+            ∂ϕ_∂na = replace!(x -> isnan(x) ? 0 : x, ∂ϕ_∂n[a](n, n⃗))
+            result .-= conv(∂ϕ_∂na, δn_δρ[a])
+        end
+        for a in keys(ω⃗)
+            ∂ϕ_∂n⃗a = replace!(x -> any(isnan, x) ? zero(x) : x, ∂ϕ_∂n⃗[a](n, n⃗))
+            result .-= conv(∂ϕ_∂n⃗a, δn⃗_δρ[a])
+        end
+        result
     end
-    for a in keys(ω⃗)
-        ∂ϕ_∂n⃗a = ∂ϕ_∂n⃗[a](n, n⃗)
-        result .-= convdot(replace!(x -> any(isnan, x) ? zero(x) : x, ∂ϕ_∂n⃗a), δn⃗_δρ[a])
-    end
-    result
-end
 end

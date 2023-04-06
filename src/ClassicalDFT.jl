@@ -8,7 +8,7 @@ include("functionals.jl")
 include("callbacks.jl")
 include("solve.jl")
 
-export PlanarGeometry
+export PlanarGeometry, SphericalGeometryIntegratedOut
 export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional
 export PicardIterationSolver
 export SleepCallback, PrintInfoCallback, PrintΩCallback, PlotCallback
