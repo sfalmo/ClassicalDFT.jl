@@ -118,11 +118,11 @@ function c₁_func(functional::AbstractFMTFunctional)::Function
     function (ρ::AbstractArray)
         result = zero(ρ)
         n, n⃗ = weighted_densities(weights, ρ)
-        for a in keys(ω)
+        for a in keys(∂ϕ_∂n)
             ∂ϕ_∂na = replace!(x -> isnan(x) ? 0 : x, ∂ϕ_∂n[a](n, n⃗))
             result .-= conv(∂ϕ_∂na, δn_δρ[a])
         end
-        for a in keys(ω⃗)
+        for a in keys(∂ϕ_∂n⃗)
             ∂ϕ_∂n⃗a = replace!(x -> any(isnan, x) ? zero(x) : x, ∂ϕ_∂n⃗[a](n, n⃗))
             result .-= conv(∂ϕ_∂n⃗a, δn⃗_δρ[a])
         end
