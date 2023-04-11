@@ -109,8 +109,6 @@ end
 function c₁_func(functional::AbstractFMTFunctional)::Function
     weights = functional.weights
     conv = conv_func(functional.geom)
-    ω = weights.ω
-    ω⃗ = weights.ω⃗
     δn_δρ = weights.δn_δρ
     δn⃗_δρ = weights.δn⃗_δρ
     ∂ϕ_∂n = functional.∂ϕ_∂n
@@ -119,13 +117,13 @@ function c₁_func(functional::AbstractFMTFunctional)::Function
         result = zero(ρ)
         n, n⃗ = weighted_densities(weights, ρ)
         for a in keys(∂ϕ_∂n)
-            ∂ϕ_∂na = replace!(x -> isnan(x) ? 0 : x, ∂ϕ_∂n[a](n, n⃗))
-            result .-= conv(∂ϕ_∂na, δn_δρ[a])
+            ∂ϕ_∂na = mask!(∂ϕ_∂n[a](n, n⃗), functional.geom)
+            result .+= conv(∂ϕ_∂na, δn_δρ[a])
         end
         for a in keys(∂ϕ_∂n⃗)
-            ∂ϕ_∂n⃗a = replace!(x -> any(isnan, x) ? zero(x) : x, ∂ϕ_∂n⃗[a](n, n⃗))
-            result .-= conv(∂ϕ_∂n⃗a, δn⃗_δρ[a])
+            ∂ϕ_∂n⃗a = mask!(∂ϕ_∂n⃗[a](n, n⃗), functional.geom)
+            result .+= conv(∂ϕ_∂n⃗a, δn⃗_δρ[a])
         end
-        result
+        -mask!(result, functional.geom)
     end
 end

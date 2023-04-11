@@ -91,13 +91,11 @@ end
 
 function convradial_integratedout(f::Vector{<:Real}, g::Vector{<:Real}, rs::Vector{<:Real}; fft::Bool=true)
     dr = rs[2] - rs[1]
-    result = conv1d(rs .* f, g, dr; fft) ./ rs
-    result
+    conv1d(rs .* f, g, dr; fft) ./ rs
 end
 
 function convradial_integratedout(f::Vector{<:Real}, g⃗::Vector{Vector{T}} where {T<:Real}, rs::Vector{<:Real}; fft::Bool=true)
     dr = rs[2] - rs[1]
     rf = rs .* f
-    result = (conv1d(rf, getindex.(g⃗, 1), dr; fft) + conv1d(rf, getindex.(g⃗, 2), dr; fft) ./ rs) ./ rs
-    result
+    (conv1d(rf, getindex.(g⃗, 1), dr; fft) + conv1d(rf, getindex.(g⃗, 2), dr; fft) ./ rs) ./ rs
 end

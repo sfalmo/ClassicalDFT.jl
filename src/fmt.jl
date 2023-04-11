@@ -14,11 +14,11 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
     ω = Dict{Int,Vector{Float64}}()
     ω⃗ = Dict{Int,Vector{Vector{Float64}}}()
     ω_funcs = Dict(
-        2 => (z) -> 2π * R * heaviside(R - z),
-        3 => (z) -> π * (R^2 - z^2) * heaviside(R - z)
+        2 => z -> 2π * R * heaviside(R - z),
+        3 => z -> π * (R^2 - z^2) * heaviside(R - z)
     )
     ω⃗_funcs = Dict(
-        2 => (z) -> [2π * z * heaviside(R - z)]
+        2 => z -> [2π * z * heaviside(R - z)]
     )
     for a in keys(ω_funcs)
         ω[a] = ω_funcs[a].(zs)
@@ -43,29 +43,31 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
 end
 
 function FMTWeights(geom::SphericalGeometryIntegratedOut; R=0.5)
-    rs = geom.rs
+    rs = geom.rs .- geom.rs[1] # correct offset from Rsolute
     ω = Dict{Int,Vector{Float64}}()
     ω⃗ = Dict{Int,Vector{Vector{Float64}}}()
     ω_funcs = Dict(
-        2 => (r) -> 2π * R * heaviside(R - r),
-        3 => (r) -> π * (R^2 - r^2) * heaviside(R - r)
+        2 => r -> 2π * R * heaviside(R - r),
+        3 => r -> π * (R^2 - r^2) * heaviside(R - r)
     )
     # Integrating out vectorial functions of the form f(r)êᵣ results in two terms which can be used in regular convolutions.
     ω⃗_funcs = Dict(
-        2 => (r) -> [-2π * r * heaviside(R - r), π * (R^2 - r^2) * heaviside(R - r)]
+        2 => r -> [-2π * r * heaviside(R - r), ω_funcs[3](r)]
     )
     for a in keys(ω_funcs)
         ω[a] = ω_funcs[a].(rs)
+        ω[a][2:end] += reverse(ω[a])[1:end-1]
     end
     for a in keys(ω⃗_funcs)
         ω⃗[a] = ω⃗_funcs[a].(rs)
+        ω⃗[a][2:end] += map(x -> [-x[1], x[2]], reverse(ω⃗[a])[1:end-1])
     end
     ω_linindep_keys = collect(keys(ω))
     ω⃗_linindep_keys = collect(keys(ω⃗))
     function fill_lindep!(s, v⃗)
-        s[0] = s[2] / (4π * R^2)
-        s[1] = s[2] / (4π * R)
-        v⃗[1] = v⃗[2] / (4π * R)
+        s[0] = s[2] ./ (4π * R^2)
+        s[1] = s[2] ./ (4π * R)
+        v⃗[1] = v⃗[2] ./ (4π * R)
         s, v⃗
     end
     fill_lindep!(ω, ω⃗)
@@ -78,7 +80,6 @@ function weighted_densities(weights::FMTWeights, ρ::AbstractArray)
     conv = conv_func(weights.geom)
     n = Dict()
     n⃗ = Dict()
-    mask!(ρ, weights.geom)
     for a in weights.ω_linindep_keys
         n[a] = mask!(conv(ρ, weights.ω[a]), weights.geom)
     end
@@ -86,5 +87,4 @@ function weighted_densities(weights::FMTWeights, ρ::AbstractArray)
         n⃗[a] = mask!(conv(ρ, weights.ω⃗[a]), weights.geom)
     end
     weights.fill_lindep!(n, n⃗)
-    n, n⃗
 end

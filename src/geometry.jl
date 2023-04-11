@@ -36,7 +36,7 @@ function Vextinf(geom::PlanarGeometry)
     result = falses(length(geom.zs))
     if !geom.periodic
         L = geom.zs[end] + geom.dz // 2
-        result = geom.zs .< 1.0 .|| geom.zs .> L - 1.0
+        result = geom.zs .< 1 .|| geom.zs .> L - 1
     end
     result
 end
@@ -55,7 +55,7 @@ struct SphericalGeometryIntegratedOut <: AbstractGeometry
     Rsolute::Real
     fftconv::Bool
     function SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute::Number=1; fftconv=true)
-        rs = collect(Rsolute-2:dr:Rmax)
+        rs = collect(Rsolute-1:dr:Rmax+Rsolute)
         new(rs, dr, Rsolute, fftconv)
     end
 end
@@ -68,9 +68,9 @@ similar(geom::SphericalGeometryIntegratedOut) = convert(Vector{Float64}, similar
 
 ρ_plot(geom::SphericalGeometryIntegratedOut, ρ::AbstractArray) = scatter(x=geom.rs, y=ρ)
 
-Vextinf(geom::SphericalGeometryIntegratedOut) = geom.rs .< geom.Rsolute
+Vextinf(geom::SphericalGeometryIntegratedOut) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
 
 function mask!(a::Vector{<:Real}, geom::SphericalGeometryIntegratedOut)
-    a[geom.rs.<0.5] .= [zero(a[1])]
+    a[geom.rs.<geom.Rsolute-0.5.||geom.rs.>geom.rs[end]-0.5] .= [zero(a[1])]
     a
 end
