@@ -1,5 +1,10 @@
 using LinearAlgebra
 
+"""
+    RosenfeldFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
+
+Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. 63, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with radius `R` in the geometry `geom`.
+"""
 struct RosenfeldFMTFunctional <: AbstractFMTFunctional
     geom::AbstractGeometry
     weights::FMTWeights
@@ -28,6 +33,11 @@ struct RosenfeldFMTFunctional <: AbstractFMTFunctional
     end
 end
 
+"""
+    WhiteBearFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
+
+Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter 14, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with radius `R` in the geometry `geom`.
+"""
 struct WhiteBearFMTFunctional <: AbstractFMTFunctional
     geom::AbstractGeometry
     weights::FMTWeights
@@ -56,6 +66,11 @@ struct WhiteBearFMTFunctional <: AbstractFMTFunctional
     end
 end
 
+"""
+    WhiteBearMkIIFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
+
+Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter 18, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with radius `R` in the geometry `geom`.
+"""
 struct WhiteBearMkIIFMTFunctional <: AbstractFMTFunctional
     geom::AbstractGeometry
     weights::FMTWeights

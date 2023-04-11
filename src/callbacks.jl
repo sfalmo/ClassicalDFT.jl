@@ -1,13 +1,23 @@
 using PlotlyJS
 
+"""
+    SleepCallback(seconds)
+
+Sleep for `seconds` after each iteration step.
+"""
 struct SleepCallback <: AbstractCallback
     seconds::Number
 end
 
-function(callback::SleepCallback)(args::CallbackArgs)
+function (callback::SleepCallback)(args::CallbackArgs)
     sleep(callback.seconds)
 end
 
+"""
+    PrintInfoCallback()
+
+Print count and residue after each iteration step.
+"""
 struct PrintInfoCallback <: AbstractCallback end
 
 function (callback::PrintInfoCallback)(args::CallbackArgs)
@@ -17,11 +27,21 @@ end
 
 struct PrintΩCallback <: AbstractCallback end
 
+"""
+    PrintΩCallback()
+
+Print the value of the grand potential.
+"""
 function (callback::PrintΩCallback)(args::CallbackArgs)
     Ω = Ω_func(args.functional)
     println("Ω = $(Ω(args.ρ, args.Vext, args.μ))")
 end
 
+"""
+    PlotCallback(layout::Plotly.Layout=Plotly.Layout())
+
+Show an interactive plot of the density profile.
+"""
 struct PlotCallback <: AbstractCallback
     layout
     p

@@ -13,6 +13,9 @@ function mask!(a::AbstractArray, geom::AbstractGeometry)
     a
 end
 
+"""
+    PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
+"""
 struct PlanarGeometry <: AbstractGeometry
     zs::Vector{<:Real}
     dz::Real
@@ -49,6 +52,9 @@ function mask!(a::AbstractArray, geom::PlanarGeometry)
     a
 end
 
+"""
+    SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute=true; fftconv=true)
+"""
 struct SphericalGeometryIntegratedOut <: AbstractGeometry
     rs::Vector{<:Real}
     dr::Real
