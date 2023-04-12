@@ -35,6 +35,8 @@ The direct correlation function ``c_1(\\vec{r}, [\\rho])`` is evaluated via the 
 - `tol::Number=1e-5`: Value of ``\\Vert \\rho_\\mathrm{new} - \\rho_\\mathrm{old} \\Vert_\\infty`` for which convergence is declared
 - `maxiter::Integer=1000`: Maximum number of iterations
 - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks which are invoked in each iteration
+
+See also [Functionals](@ref), [Solve methods](@ref), [Callbacks](@ref).
 """
 function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     ρ = ρ_init(functional)

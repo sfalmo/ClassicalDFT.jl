@@ -1,7 +1,8 @@
-# Examples
+# Guide
 
+## Examples
 
-## Planar hard walls
+#### Planar hard walls
 
 ```julia
 using ClassicalDFT
@@ -19,7 +20,7 @@ solve(functional, Vext, μ; solver, callbacks)
 ```
 
 
-## Hard spherical solute
+#### Hard spherical solute
 
 ```julia
 using ClassicalDFT

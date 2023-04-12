@@ -1,17 +1,60 @@
 import Base: similar, zero
 
+"""
+    zero(geom::AbstractGeometry)
+
+Return an array that conforms with `geom` and that is filled with zeros.
+"""
 function zero(geom::AbstractGeometry)
     a = similar(geom)
     fill!(a, 0)
 end
 
+"""
+    Vextinf(geom::AbstractGeometry)
+
+Return a boolean array which is `true` in regions of infinite external potential.
+"""
 function Vextinf(geom::AbstractGeometry)
     falses(length(similar(geom)))
 end
 
+"""
+    mask!(a::AbstractArray, geom::AbstractGeometry)
+
+Set `a` to zero in invalid regions.
+"""
 function mask!(a::AbstractArray, geom::AbstractGeometry)
     a
 end
+
+"""
+    conv_func(geom::AbstractGeometry)
+
+Return the convolution function for the geometry `geom`.
+"""
+conv_func(geom::AbstractGeometry) = error("Not implemented for this geometry")
+
+"""
+    integrate_func(geom::AbstractGeometry)
+
+Return the integration function for the geometry `geom`.
+"""
+integrate_func(geom::AbstractGeometry) = error("Not implemented for this geometry")
+
+"""
+    similar(geom::AbstractGeometry)
+
+Return an array with a shape that conforms with `geom`.
+"""
+similar(geom::AbstractGeometry) = error("Not implemented for this geometry")
+
+"""
+    ρ_plot(geom::AbstractGeometry, ρ::AbstractArray)
+
+Plot the density profile `ρ` in the given geometry `geom`.
+"""
+ρ_plot(geom::AbstractGeometry, ρ::AbstractArray) = error("Not implemented for this geometry")
 
 """
     PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
