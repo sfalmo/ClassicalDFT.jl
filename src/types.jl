@@ -24,6 +24,7 @@ struct CallbackArgs
     ρ::AbstractArray
     Vext::AbstractArray
     μ::Number
+    β::Number
     residue::Number
     iteration::Integer
 end

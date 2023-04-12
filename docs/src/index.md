@@ -9,11 +9,12 @@ A package for classical density functional theory.
 ## Features
 
 - Support of different [geometries](@ref Geometries)
-- Implementation of [FMT functionals](@ref FMT-functionals) (Rosenfeld, White Bear) for hard sphere systems
-- Simple [minimization](@ref Minimization) interface with modular [solve methods](@ref Solve-methods)
+- Implementation of [functionals](@ref Functionals) for hard sphere systems based on fundamental measure theory
+- Simple [minimization](@ref Minimization) interface
 - Real-time [feedback](@ref Callbacks) during minimization
 
-## Index
+## Index of public interface
 
 ```@index
+Pages = ["public.md"]
 ```

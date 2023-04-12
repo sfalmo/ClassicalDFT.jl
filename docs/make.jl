@@ -10,10 +10,8 @@ makedocs(
         "Home" => "index.md",
         "Guide" => "guide.md",
         "Library" => [
-            "Geometries" => "geometries.md",
-            "Functionals" => "functionals.md",
-            "Minimization" => "minimization.md",
-            "Callbacks" => "callbacks.md",
+            "Public" => "public.md",
+            "Internal" => "internal.md",
         ]
     ]
 )

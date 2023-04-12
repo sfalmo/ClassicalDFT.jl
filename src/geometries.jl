@@ -65,6 +65,7 @@ struct PlanarGeometry <: AbstractGeometry
     periodic::Bool
     fftconv::Bool
     function PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
+        @assert numerator(dz) == 1 "dz must comply with the unit length"
         zs = collect(dz//2:dz:L-dz//2)
         new(zs, dz, periodic, fftconv)
     end
@@ -104,6 +105,7 @@ struct SphericalGeometryIntegratedOut <: AbstractGeometry
     Rsolute::Real
     fftconv::Bool
     function SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute::Number=1; fftconv=true)
+        @assert numerator(dr) == 1 "dr must comply with the unit length"
         rs = collect(Rsolute-1:dr:Rmax+Rsolute)
         new(rs, dr, Rsolute, fftconv)
     end

@@ -2,11 +2,11 @@ module ClassicalDFT
 
 include("types.jl")
 include("utils.jl")
-include("geometry.jl")
+include("geometries.jl")
 include("fmt.jl")
 include("functionals.jl")
 include("callbacks.jl")
-include("solve.jl")
+include("minimization.jl")
 
 export PlanarGeometry, SphericalGeometryIntegratedOut
 export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional
