@@ -50,14 +50,17 @@ Return an array with a shape that conforms with `geom`.
 similar(geom::AbstractGeometry) = error("Not implemented for this geometry")
 
 """
-    ρ_plot(geom::AbstractGeometry, ρ::AbstractArray)
+    ρplot(geom::AbstractGeometry, ρ::AbstractArray)
 
 Plot the density profile `ρ` in the given geometry `geom`.
 """
-ρ_plot(geom::AbstractGeometry, ρ::AbstractArray) = error("Not implemented for this geometry")
+ρplot(geom::AbstractGeometry, ρ::AbstractArray) = error("Not implemented for this geometry")
 
 """
     PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
+
+Construct a planar coordinate system with length `L` and discretization `dz` that may be `periodic`.
+`fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct PlanarGeometry <: AbstractGeometry
     zs::Vector{<:Real}
@@ -77,7 +80,7 @@ integrate_func(geom::PlanarGeometry) = (f) -> geom.dz * sum(f)
 
 similar(geom::PlanarGeometry) = convert(Vector{Float64}, similar(geom.zs))
 
-ρ_plot(geom::PlanarGeometry, ρ::AbstractArray) = scatter(x=geom.zs, y=ρ)
+ρplot(geom::PlanarGeometry, ρ::AbstractArray) = scatter(x=geom.zs, y=ρ)
 
 function Vextinf(geom::PlanarGeometry)
     result = falses(length(geom.zs))
@@ -98,6 +101,9 @@ end
 
 """
     SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute=true; fftconv=true)
+
+Constructs a spherical coordinate system with maximum radius `Rmax` and discretization `dr` around a solute of radius `Rsolute`.
+`fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct SphericalGeometryIntegratedOut <: AbstractGeometry
     rs::Vector{<:Real}
@@ -117,7 +123,7 @@ integrate_func(geom::SphericalGeometryIntegratedOut) = (f) -> 4π * geom.dr * su
 
 similar(geom::SphericalGeometryIntegratedOut) = convert(Vector{Float64}, similar(geom.rs))
 
-ρ_plot(geom::SphericalGeometryIntegratedOut, ρ::AbstractArray) = scatter(x=geom.rs, y=ρ)
+ρplot(geom::SphericalGeometryIntegratedOut, ρ::AbstractArray) = scatter(x=geom.rs, y=ρ)
 
 Vextinf(geom::SphericalGeometryIntegratedOut) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
 
