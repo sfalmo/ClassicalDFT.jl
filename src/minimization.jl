@@ -8,10 +8,10 @@ end
 
 Solve the DFT Euler-Lagrange equation
 
-``\\rho(\\vec{r}) = \\exp\\left(-\\beta (V_\\mathrm{ext}(\\vec{r}) - \\mu) + c_1(\\vec{r}, [\\rho])\\right)``
+``\\rho(\\vec{r}) = \\exp\\left(-\\beta (V_\\mathrm{ext}(\\vec{r}) - \\mu) + c_1[\\rho](\\vec{r})\\right)``
 
 and return the density profile ``\\rho(\\vec{r})``.
-The direct correlation function ``c_1(\\vec{r}, [\\rho])`` is evaluated via the given `functional` and the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected as a discretized array in `Vext`.
+The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the given `functional` and the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected as a discretized array in `Vext`.
 
 # Arguments
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
@@ -25,7 +25,10 @@ function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Numb
     ρ = ρ_init(functional)
     Vext[Vextinf(functional.geom)] .= Inf
     ρ[Vext.==Inf] .= 0
-    for i = 1:maxiter
+    for callback in callbacks
+        init(callback)
+    end
+    for i in 1:maxiter
         residue = update!(ρ, functional, Vext, μ, β; solver)
         clamp!(ρ, 0.0, Inf)
         callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, residue, i)
@@ -33,7 +36,7 @@ function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Numb
             callback(callbackArgs)
         end
         if residue < tol
-            println("Solver converged")
+            println("Solver converged ($(i) iterations, |Δρ| = $(residue))")
             break
         end
     end

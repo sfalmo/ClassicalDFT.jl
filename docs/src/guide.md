@@ -5,29 +5,33 @@
 Classical density functional theory is based on the functional minimization of the grand potential ``\Omega[\rho]`` with respect to the density profile ``\rho(\vec{r})``,
 
 ```math
-\frac{\delta \Omega}{\delta \rho(\vec{r})} = 0.
+\frac{\delta \Omega[\rho]}{\delta \rho(\vec{r})} = 0.
 ```
 
 Performing the functional derivative after writing out external, ideal and excess contributions of ``\Omega[\rho]`` yields the DFT Euler-Lagrange equation
 
 ```math
-\rho(\vec{r}) = \exp\left(- \beta (V_\mathrm{ext}(\vec{r}) - \mu) + c_1(\vec{r}, [\rho]) \right),
+\rho(\vec{r}) = \exp\left(- \beta (V_\mathrm{ext}(\vec{r}) - \mu) + c_1[\rho](\vec{r}) \right),
 ```
 
 where ``V_\mathrm{ext}(\vec{r})`` denotes an external potential, ``\mu`` is the chemical potential and ``\beta = 1 / (k_B T)`` is the inverse of the temperature ``T`` with Boltzmann's constant ``k_B``.
 
-The effect of internal interactions is captured by the direct correlation function ``c_1(\vec{r}, [\rho]) = - \beta \delta F_\mathrm{exc}[\rho] / \delta \rho(\vec{r})``.
+The nontrivial effects of internal interactions are captured by the direct correlation function
+
+```math
+c_1[\rho](\vec{r}) = - \beta \frac{\delta F_\mathrm{exc}[\rho]}{\delta \rho(\vec{r})}.
+```
+
 It follows from the excess Helmholtz free energy functional ``F_\mathrm{exc}[\rho]`` upon functional differentiation and is therefore itself a functional of ``\rho(\vec{r})``.
-Usually an approximation for ``c_1[\rho]`` (or the generating functional ``F_\mathrm{exc}[\rho]``) must be found to solve the DFT Euler-Lagrange equation for systems of a certain type of interacting particles.
+Usually an approximation for ``c_1[\rho]`` (or equivalently for the generating functional ``F_\mathrm{exc}[\rho]``) must be found to solve the DFT Euler-Lagrange equation for systems of a certain type of interacting particles.
 
 ## Basic usage
 
-The main utility of ClassicalDFT is the [`solve`](@ref) function, which attempts to find a solution of the DFT Euler-Lagrange equation.
+The main utility of ClassicalDFT is the [`solve`](@ref) function, which attempts to find the density profile that solves the DFT Euler-Lagrange equation.
 
-For this, a [functional](@ref Functionals) as well as the system parameters (external potential `Vext`, chemical potential `μ`, inverse temperature `β`) must be specified.
-One also has to define the [geometry](@ref Geometries) of the problem.
+For this, one has to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential `Vext`, chemical potential `μ`, inverse temperature `β`).
 
-In the following, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate, and choose implicit hard walls at the borders via `periodic=false`.
+In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and choose implicit hard walls at the borders via `periodic=false`.
 The physical system is chosen to consist of a hard sphere fluid described by the [`RosenfeldFMTFunctional`](@ref), and `Vext` within the box is set to zero.
 
 ```julia
@@ -48,7 +52,7 @@ We can pass this setup to the [`solve`](@ref) function, which performs the funct
 ```
 
 !!! note
-    [`solve`](@ref) also takes keyword arguments that control the minimization method and further parameters.
+    [`solve`](@ref) also takes keyword arguments to customize the minimization method and further parameters.
 
 To show information about the minimization progress, one can supply [callbacks](@ref Callbacks) to [`solve`](@ref).
 For example, the following prints the iteration count and residue ``\Vert\Delta\rho\Vert_\infty`` and an interactive plot of the density profile is shown during minimization:

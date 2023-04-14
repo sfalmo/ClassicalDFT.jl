@@ -1,9 +1,13 @@
 using PlotlyJS
 
+function init(callback::AbstractCallback)
+    # noop
+end
+
 """
     SleepCallback(seconds)
 
-Sleep for `seconds` after each iteration step.
+Sleep for a time of `seconds` after each iteration step.
 """
 struct SleepCallback <: AbstractCallback
     seconds::Number
@@ -14,27 +18,39 @@ function (callback::SleepCallback)(args::CallbackArgs)
 end
 
 """
-    PrintInfoCallback()
+    PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :residue]; every::Int=1)
 
-Print count and residue after each iteration step.
+Print various `quantities` during minimization.
+Possible symbols are `:iteration`, `:residue`, `:Ω`.
+`every` sets the interval in terms of the iteration count to print output.
 """
-struct PrintInfoCallback <: AbstractCallback end
-
-function (callback::PrintInfoCallback)(args::CallbackArgs)
-    println("iteration $(args.iteration)")
-    println("residue = $(args.residue)")
+struct PrintInfoCallback <: AbstractCallback
+    quantities::Vector{Symbol}
+    every::Int
+    print_funcs::Dict{Symbol,Function}
+    function PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :residue]; every::Int=10)
+        print_funcs = Dict(
+            :iteration => (args) -> args.iteration,
+            :residue => (args) -> args.residue,
+            :Ω => (args) -> Ω_func(args.functional)(args.ρ, args.Vext, args.μ, args.β),
+        )
+        new(quantities, every, print_funcs)
+    end
 end
 
-struct PrintΩCallback <: AbstractCallback end
+function init(callback::PrintInfoCallback)
+    println(join(callback.quantities, "\t"))
+end
 
-"""
-    PrintΩCallback()
-
-Print the value of the grand potential.
-"""
-function (callback::PrintΩCallback)(args::CallbackArgs)
-    Ω = Ω_func(args.functional)
-    println("Ω = $(Ω(args.ρ, args.Vext, args.μ))")
+function (callback::PrintInfoCallback)(args::CallbackArgs)
+    if args.iteration % callback.every != 0
+        return
+    end
+    values = []
+    for q in callback.quantities
+        push!(values, callback.print_funcs[q](args))
+    end
+    println(join(values, "\t"))
 end
 
 """
@@ -47,9 +63,12 @@ struct PlotCallback <: AbstractCallback
     p
     function PlotCallback(layout::Layout=Layout())
         p = plot(layout)
-        display(p)
         new(layout, p)
     end
+end
+
+function init(callback::PlotCallback)
+    display(callback.p)
 end
 
 function (callback::PlotCallback)(args::CallbackArgs)

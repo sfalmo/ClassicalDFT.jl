@@ -46,6 +46,7 @@ plot_profile(geom::AbstractGeometry, a::Array) = error("Not implemented for this
     PlanarGeometry(L::Number, dz::Rational; periodic=true, fftconv=true)
 
 Construct a planar coordinate system with length `L` and discretization `dz` that may be `periodic`.
+All quantities are assumed to be integrated out over the lateral directions ``x`` and ``y``.
 `fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct PlanarGeometry <: AbstractGeometry
@@ -90,6 +91,7 @@ end
     SphericalGeometry(Rmax::Number, dr::Rational; Rsolute=true, fftconv=true)
 
 Constructs a spherical coordinate system with maximum radius `Rmax` and discretization `dr` around a solute of radius `Rsolute`.
+All quantities are assumed to be integrated out over the solid angle ``\\Omega``.
 `fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct SphericalGeometry <: AbstractGeometry

@@ -1,7 +1,7 @@
 # ClassicalDFT.jl
 
 ```math
-\frac{\delta \Omega}{\delta \rho(\vec{r})} = 0
+\frac{\delta \Omega[\rho]}{\delta \rho(\vec{r})} = 0
 ```
 
 A package for classical density functional theory.
