@@ -50,14 +50,14 @@ Return an array with a shape that conforms with `geom`.
 similar(geom::AbstractGeometry) = error("Not implemented for this geometry")
 
 """
-    ρplot(geom::AbstractGeometry, ρ::AbstractArray)
+    plot_profile(geom::AbstractGeometry, a::AbstractArray)
 
-Plot the density profile `ρ` in the given geometry `geom`.
+Plot the one-body quantity `a` in the given geometry `geom`.
 """
-ρplot(geom::AbstractGeometry, ρ::AbstractArray) = error("Not implemented for this geometry")
+plot_profile(geom::AbstractGeometry, a::AbstractArray) = error("Not implemented for this geometry")
 
 """
-    PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
+    PlanarGeometry(L::Number, dz::Rational; periodic=true, fftconv=true)
 
 Construct a planar coordinate system with length `L` and discretization `dz` that may be `periodic`.
 `fftconv` determines if convolutions are evaluated in Fourier space.
@@ -67,7 +67,7 @@ struct PlanarGeometry <: AbstractGeometry
     dz::Real
     periodic::Bool
     fftconv::Bool
-    function PlanarGeometry(L::Number, dz::Rational, periodic=true; fftconv=true)
+    function PlanarGeometry(L::Number, dz::Rational; periodic=true, fftconv=true)
         @assert numerator(dz) == 1 "dz must comply with the unit length"
         zs = collect(dz//2:dz:L-dz//2)
         new(zs, dz, periodic, fftconv)
@@ -80,7 +80,7 @@ integrate_func(geom::PlanarGeometry) = (f) -> geom.dz * sum(f)
 
 similar(geom::PlanarGeometry) = convert(Vector{Float64}, similar(geom.zs))
 
-ρplot(geom::PlanarGeometry, ρ::AbstractArray) = scatter(x=geom.zs, y=ρ)
+plot_profile(geom::PlanarGeometry, a::AbstractArray) = scatter(x=geom.zs, y=a)
 
 function Vextinf(geom::PlanarGeometry)
     result = falses(length(geom.zs))
@@ -100,7 +100,7 @@ function mask!(a::AbstractArray, geom::PlanarGeometry)
 end
 
 """
-    SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute=true; fftconv=true)
+    SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational; Rsolute=true, fftconv=true)
 
 Constructs a spherical coordinate system with maximum radius `Rmax` and discretization `dr` around a solute of radius `Rsolute`.
 `fftconv` determines if convolutions are evaluated in Fourier space.
@@ -110,7 +110,7 @@ struct SphericalGeometryIntegratedOut <: AbstractGeometry
     dr::Real
     Rsolute::Real
     fftconv::Bool
-    function SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational, Rsolute::Number=1; fftconv=true)
+    function SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational; Rsolute::Number=1, fftconv=true)
         @assert numerator(dr) == 1 "dr must comply with the unit length"
         rs = collect(Rsolute-1:dr:Rmax+Rsolute)
         new(rs, dr, Rsolute, fftconv)
@@ -123,7 +123,7 @@ integrate_func(geom::SphericalGeometryIntegratedOut) = (f) -> 4π * geom.dr * su
 
 similar(geom::SphericalGeometryIntegratedOut) = convert(Vector{Float64}, similar(geom.rs))
 
-ρplot(geom::SphericalGeometryIntegratedOut, ρ::AbstractArray) = scatter(x=geom.rs, y=ρ)
+plot_profile(geom::SphericalGeometryIntegratedOut, a::AbstractArray) = scatter(x=geom.rs, y=a)
 
 Vextinf(geom::SphericalGeometryIntegratedOut) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
 

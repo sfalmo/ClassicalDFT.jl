@@ -53,5 +53,5 @@ struct PlotCallback <: AbstractCallback
 end
 
 function (callback::PlotCallback)(args::CallbackArgs)
-    react!(callback.p, [ρplot(args.functional.geom, args.ρ)], callback.layout)
+    react!(callback.p, [plot_profile(args.functional.geom, args.ρ)], callback.layout)
 end

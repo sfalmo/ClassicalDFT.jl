@@ -1,4 +1,4 @@
-# ClassicalDFT
+# ClassicalDFT.jl
 
 A Julia package for classical density functional theory
 

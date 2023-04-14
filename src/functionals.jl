@@ -103,11 +103,11 @@ struct WhiteBearMkIIFMTFunctional <: AbstractFMTFunctional
     end
 end
 
-function Ω_func(functional::AbstractFMTFunctional)::Function
+function Ω_func(functional::AbstractFunctional)::Function
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
-    function (ρ::AbstractArray, Vext::AbstractArray, μ::Number)
-        Fexc(ρ) + integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[isfinite.(Vext)])
+    function (ρ::AbstractArray, Vext::AbstractArray, μ::Number, β::Number)
+        Fexc(ρ) .+ integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[isfinite.(Vext)]) ./ β
     end
 end
 
