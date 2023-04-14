@@ -1,5 +1,5 @@
 .init_ssh: &init_ssh
-  - apt update -qq && apt install -y openssh-client git
+  - apt update -qq && apt install -y openssh-client git rsync
   - eval $(ssh-agent -s)
   - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
   - mkdir -p ~/.ssh
