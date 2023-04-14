@@ -1,18 +1,20 @@
+using StaticArrays
+
 struct FMTWeights
     geom::AbstractGeometry
-    ω::Dict{Int,AbstractArray}
+    ω::Dict{Int,Array{Float64}}
     ω_linindep_keys::Vector{Int}
-    ω⃗::Dict{Int,AbstractArray}
+    ω⃗::Dict{Int,Array{SVector}}
     ω⃗_linindep_keys::Vector{Int}
-    δn_δρ::Dict{Int,AbstractArray}
-    δn⃗_δρ::Dict{Int,AbstractArray}
+    δn_δρ::Dict{Int,Array{Float64}}
+    δn⃗_δρ::Dict{Int,Array{SVector}}
     fill_lindep!::Function
 end
 
 function FMTWeights(geom::PlanarGeometry; R=0.5)
     zs = geom.zs .- geom.zs[1] # correct possible dz/2 offset
     ω = Dict{Int,Vector{Float64}}()
-    ω⃗ = Dict{Int,Vector{Vector{Float64}}}()
+    ω⃗ = Dict{Int,Vector{SVector{1,Float64}}}()
     ω_funcs = Dict(
         2 => z -> 2π * R * heaviside(R - z),
         3 => z -> π * (R^2 - z^2) * heaviside(R - z)
@@ -42,10 +44,10 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
     FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, fill_lindep!)
 end
 
-function FMTWeights(geom::SphericalGeometryIntegratedOut; R=0.5)
+function FMTWeights(geom::SphericalGeometry; R=0.5)
     rs = geom.rs .- geom.rs[1] # correct offset from Rsolute
     ω = Dict{Int,Vector{Float64}}()
-    ω⃗ = Dict{Int,Vector{Vector{Float64}}}()
+    ω⃗ = Dict{Int,Vector{SVector{2,Float64}}}()
     ω_funcs = Dict(
         2 => r -> 2π * R * heaviside(R - r),
         3 => r -> π * (R^2 - r^2) * heaviside(R - r)
@@ -76,10 +78,10 @@ function FMTWeights(geom::SphericalGeometryIntegratedOut; R=0.5)
     FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, fill_lindep!)
 end
 
-function weighted_densities(weights::FMTWeights, ρ::AbstractArray)
+function weighted_densities(weights::FMTWeights, ρ::Array)
     conv = conv_func(weights.geom)
-    n = Dict()
-    n⃗ = Dict()
+    n = typeof(weights.ω)()
+    n⃗ = typeof(weights.ω⃗)()
     for a in weights.ω_linindep_keys
         n[a] = mask!(conv(ρ, weights.ω[a]), weights.geom)
     end

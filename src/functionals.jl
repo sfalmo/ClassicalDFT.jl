@@ -106,7 +106,7 @@ end
 function Ω_func(functional::AbstractFunctional)::Function
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
-    function (ρ::AbstractArray, Vext::AbstractArray, μ::Number, β::Number)
+    function (ρ::Array, Vext::Array, μ::Number, β::Number)
         Fexc(ρ) .+ integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[isfinite.(Vext)]) ./ β
     end
 end
@@ -115,7 +115,7 @@ function Fexc_func(functional::AbstractFMTFunctional)::Function
     weights = functional.weights
     ϕ = functional.ϕ
     integrate = integrate_func(functional.geom)
-    function (ρ::AbstractArray)
+    function (ρ::Array)
         n, n⃗ = weighted_densities(weights, ρ)
         integrate(ϕ(n, n⃗))
     end
@@ -128,9 +128,11 @@ function c₁_func(functional::AbstractFMTFunctional)::Function
     δn⃗_δρ = weights.δn⃗_δρ
     ∂ϕ_∂n = functional.∂ϕ_∂n
     ∂ϕ_∂n⃗ = functional.∂ϕ_∂n⃗
-    function (ρ::AbstractArray)
+    function (ρ::Array)
         result = zero(ρ)
         n, n⃗ = weighted_densities(weights, ρ)
+        ∂ϕ_∂na = typeof(n)()
+        ∂ϕ_∂n⃗a = typeof(n⃗)()
         for a in keys(∂ϕ_∂n)
             ∂ϕ_∂na = mask!(∂ϕ_∂n[a](n, n⃗), functional.geom)
             result .+= conv(∂ϕ_∂na, δn_δρ[a])

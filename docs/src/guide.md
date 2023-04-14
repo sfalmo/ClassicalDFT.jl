@@ -85,7 +85,7 @@ using ClassicalDFT
 Rmax = 10
 dr = 1//100
 Rsolute = 2.0
-geom = SphericalGeometryIntegratedOut(Rmax, dr, Rsolute)
+geom = SphericalGeometry(Rmax, dr, Rsolute)
 Vext = zero(geom)
 μ = 3.0
 functional = RosenfeldFMTFunctional(geom)

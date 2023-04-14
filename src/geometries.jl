@@ -20,11 +20,11 @@ function Vextinf(geom::AbstractGeometry)
 end
 
 """
-    mask!(a::AbstractArray, geom::AbstractGeometry)
+    mask!(a::Array, geom::AbstractGeometry)
 
 Set `a` to zero in invalid regions.
 """
-function mask!(a::AbstractArray, geom::AbstractGeometry)
+function mask!(a::Array, geom::AbstractGeometry)
     a
 end
 
@@ -50,11 +50,11 @@ Return an array with a shape that conforms with `geom`.
 similar(geom::AbstractGeometry) = error("Not implemented for this geometry")
 
 """
-    plot_profile(geom::AbstractGeometry, a::AbstractArray)
+    plot_profile(geom::AbstractGeometry, a::Array)
 
 Plot the one-body quantity `a` in the given geometry `geom`.
 """
-plot_profile(geom::AbstractGeometry, a::AbstractArray) = error("Not implemented for this geometry")
+plot_profile(geom::AbstractGeometry, a::Array) = error("Not implemented for this geometry")
 
 """
     PlanarGeometry(L::Number, dz::Rational; periodic=true, fftconv=true)
@@ -63,7 +63,7 @@ Construct a planar coordinate system with length `L` and discretization `dz` tha
 `fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct PlanarGeometry <: AbstractGeometry
-    zs::Vector{<:Real}
+    zs::Vector
     dz::Real
     periodic::Bool
     fftconv::Bool
@@ -80,7 +80,7 @@ integrate_func(geom::PlanarGeometry) = (f) -> geom.dz * sum(f)
 
 similar(geom::PlanarGeometry) = convert(Vector{Float64}, similar(geom.zs))
 
-plot_profile(geom::PlanarGeometry, a::AbstractArray) = scatter(x=geom.zs, y=a)
+plot_profile(geom::PlanarGeometry, a::Array) = scatter(x=geom.zs, y=a)
 
 function Vextinf(geom::PlanarGeometry)
     result = falses(length(geom.zs))
@@ -91,7 +91,7 @@ function Vextinf(geom::PlanarGeometry)
     result
 end
 
-function mask!(a::AbstractArray, geom::PlanarGeometry)
+function mask!(a::Vector, geom::PlanarGeometry)
     if !geom.periodic
         L = geom.zs[end] + geom.dz // 2
         a[geom.zs.<0.5.||geom.zs.>L-0.5] .= [zero(a[1])]
@@ -100,34 +100,34 @@ function mask!(a::AbstractArray, geom::PlanarGeometry)
 end
 
 """
-    SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational; Rsolute=true, fftconv=true)
+    SphericalGeometry(Rmax::Number, dr::Rational; Rsolute=true, fftconv=true)
 
 Constructs a spherical coordinate system with maximum radius `Rmax` and discretization `dr` around a solute of radius `Rsolute`.
 `fftconv` determines if convolutions are evaluated in Fourier space.
 """
-struct SphericalGeometryIntegratedOut <: AbstractGeometry
-    rs::Vector{<:Real}
+struct SphericalGeometry <: AbstractGeometry
+    rs::Vector
     dr::Real
     Rsolute::Real
     fftconv::Bool
-    function SphericalGeometryIntegratedOut(Rmax::Number, dr::Rational; Rsolute::Number=1, fftconv=true)
+    function SphericalGeometry(Rmax::Number, dr::Rational; Rsolute::Number=1, fftconv=true)
         @assert numerator(dr) == 1 "dr must comply with the unit length"
         rs = collect(Rsolute-1:dr:Rmax+Rsolute)
         new(rs, dr, Rsolute, fftconv)
     end
 end
 
-conv_func(geom::SphericalGeometryIntegratedOut) = (f, g) -> convradial_integratedout(f, g, geom.rs; fft=geom.fftconv)
+conv_func(geom::SphericalGeometry) = (f, g) -> convradial_integratedout(f, g, geom.rs; fft=geom.fftconv)
 
-integrate_func(geom::SphericalGeometryIntegratedOut) = (f) -> 4π * geom.dr * sum(f .* geom.rs .^ 2)
+integrate_func(geom::SphericalGeometry) = (f) -> 4π * geom.dr * sum(f .* geom.rs .^ 2)
 
-similar(geom::SphericalGeometryIntegratedOut) = convert(Vector{Float64}, similar(geom.rs))
+similar(geom::SphericalGeometry) = convert(Vector{Float64}, similar(geom.rs))
 
-plot_profile(geom::SphericalGeometryIntegratedOut, a::AbstractArray) = scatter(x=geom.rs, y=a)
+plot_profile(geom::SphericalGeometry, a::Array) = scatter(x=geom.rs, y=a)
 
-Vextinf(geom::SphericalGeometryIntegratedOut) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
+Vextinf(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
 
-function mask!(a::Vector{<:Real}, geom::SphericalGeometryIntegratedOut)
+function mask!(a::Vector, geom::SphericalGeometry)
     a[geom.rs.<geom.Rsolute-0.5.||geom.rs.>geom.rs[end]-0.5] .= [zero(a[1])]
     a
 end

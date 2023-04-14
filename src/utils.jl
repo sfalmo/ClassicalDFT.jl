@@ -1,4 +1,5 @@
 using FFTW
+using StaticArrays
 
 dirac(x, dx) = x == 1 ? 1 / dx : 0
 
@@ -19,7 +20,7 @@ function epstozero!(a, epsval=nothing)
     replace!(x -> abs(x) < eps(epsval) ? 0 : x, a)
 end
 
-function conv1d_direct(f::Vector{<:Real}, g::Vector{<:Real}, dx::Number=1)
+function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
     result = zero(f)
     for i in 1:length(f)
         result[i] = sum(f .* circshift(g, i - 1))
@@ -27,16 +28,16 @@ function conv1d_direct(f::Vector{<:Real}, g::Vector{<:Real}, dx::Number=1)
     dx * result
 end
 
-function conv1d_fft(f::Vector{<:Real}, g::Vector{<:Real}, dx::Number=1)
+function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
     result = dx * irfft(rfft(f) .* rfft(g), length(f))
     epstozero!(result)
 end
 
-function conv1d(f::Vector{<:Real}, g::Vector{<:Real}, dx::Number=1; fft::Bool=true)
+function conv1d(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true)
     fft ? conv1d_fft(f, g, dx) : conv1d_direct(f, g, dx)
 end
 
-function conv1d(f::Vector{<:Real}, g⃗::Vector{Vector{T}} where {T<:Real}, dx::Number=1; fft::Bool=true)
+function conv1d(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, dx::Number=1; fft::Bool=true)
     result = [similar(g⃗[i]) for i in keys(g⃗)]
     for i in keys(g⃗[1])
         setindex!.(result, conv1d(f, getindex.(g⃗, i), dx; fft), i)
@@ -44,9 +45,9 @@ function conv1d(f::Vector{<:Real}, g⃗::Vector{Vector{T}} where {T<:Real}, dx::
     result
 end
 
-conv1d(f⃗::Vector{Vector{T}} where {T<:Real}, g::Vector{<:Real}, dx::Number=1; fft::Bool=true) = conv1d(g, f⃗, dx; fft)
+conv1d(f⃗::Vector{<:SVector}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true) = conv1d(g, f⃗, dx; fft)
 
-function conv1d(f⃗::Vector{Vector{T}} where {T<:Real}, g⃗::Vector{Vector{T}} where {T<:Real}, dx::Number=1; fft::Bool=true)
+function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Number=1; fft::Bool=true)
     result = zeros(size(f⃗))
     for i in keys(f⃗[1])
         result .+= conv1d(getindex.(f⃗, i), getindex.(g⃗, i), dx; fft)
@@ -54,7 +55,7 @@ function conv1d(f⃗::Vector{Vector{T}} where {T<:Real}, g⃗::Vector{Vector{T}}
     result
 end
 
-function fftradial(f::Vector{<:Real}, rs::Vector{<:Real})
+function fftradial(f::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat})
     dr = rs[2] - rs[1]
     rf = rs .* f
     logicalrf = vcat(rf, -reverse(rf)[1:end-1])
@@ -64,9 +65,9 @@ function fftradial(f::Vector{<:Real}, rs::Vector{<:Real})
     result * dr
 end
 
-ifftradial(f::Vector{<:Real}, ks::Vector{<:Real}) = fftradial(f, ks)
+ifftradial(f::Vector{<:AbstractFloat}, ks::Vector{<:AbstractFloat}) = fftradial(f, ks)
 
-function fftradial(f⃗::Vector{Vector{T}} where {T<:Real}, rs::Vector{<:Real})
+function fftradial(f⃗::Vector{Vector{T}} where {T<:AbstractFloat}, rs::Vector{<:AbstractFloat})
     dr = rs[2] - rs[1]
     f = getindex.(f⃗, 1)
     rf = rs .* f
@@ -80,21 +81,21 @@ function fftradial(f⃗::Vector{Vector{T}} where {T<:Real}, rs::Vector{<:Real})
     [[e] for e in result]
 end
 
-ifftradial(f⃗::Vector{Vector{T}} where T<:Real, ks::Vector{<:Real}) = -fftradial(f⃗, ks)
+ifftradial(f⃗::Vector{Vector{T}} where T<:AbstractFloat, ks::Vector{<:AbstractFloat}) = -fftradial(f⃗, ks)
 
-function convradial(f::Vector{<:Real}, g::Vector{<:Real}, rs::Vector{<:Real})
+function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat})
     dr = rs[2] - rs[1]
     ks = rfftfreq(2 * (length(f) - 1), float(1 / dr))
     result = ifftradial(fftradial(f, rs) .* fftradial(g, rs), ks)
     epstozero!(result)
 end
 
-function convradial_integratedout(f::Vector{<:Real}, g::Vector{<:Real}, rs::Vector{<:Real}; fft::Bool=true)
+function convradial_integratedout(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat}; fft::Bool=true)
     dr = rs[2] - rs[1]
     conv1d(rs .* f, g, dr; fft) ./ rs
 end
 
-function convradial_integratedout(f::Vector{<:Real}, g⃗::Vector{Vector{T}} where {T<:Real}, rs::Vector{<:Real}; fft::Bool=true)
+function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{Vector{T}} where {T<:AbstractFloat}, rs::Vector{<:AbstractFloat}; fft::Bool=true)
     dr = rs[2] - rs[1]
     rf = rs .* f
     (conv1d(rf, getindex.(g⃗, 1), dr; fft) + conv1d(rf, getindex.(g⃗, 2), dr; fft) ./ rs) ./ rs

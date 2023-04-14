@@ -21,8 +21,8 @@ abstract type AbstractFMTFunctional <: AbstractFunctional end
 
 struct CallbackArgs
     functional::AbstractFunctional
-    ρ::AbstractArray
-    Vext::AbstractArray
+    ρ::Array
+    Vext::Array
     μ::Number
     β::Number
     residue::Number

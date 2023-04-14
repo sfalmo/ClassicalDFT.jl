@@ -4,7 +4,7 @@ function ρ_init(functional; ρb=0.5)
 end
 
 """
-    solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number, β::Number=1; <keyword arguments>)
+    solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; <keyword arguments>)
 
 Solve the DFT Euler-Lagrange equation
 
@@ -21,7 +21,7 @@ The direct correlation function ``c_1(\\vec{r}, [\\rho])`` is evaluated via the 
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional, Vext::AbstractArray, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     ρ = ρ_init(functional)
     Vext[Vextinf(functional.geom)] .= Inf
     ρ[Vext.==Inf] .= 0
@@ -57,7 +57,7 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function update!(ρ::AbstractArray, functional::AbstractFunctional, Vext::AbstractArray, μ::Number, β::Number; solver::PicardIterationSolver)
+function update!(ρ::Array, functional::AbstractFunctional, Vext::Array, μ::Number, β::Number; solver::PicardIterationSolver)
     c₁ = c₁_func(functional)
     ρnew = exp.(-β .* (Vext .- μ) .+ c₁(ρ))
     ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρnew
