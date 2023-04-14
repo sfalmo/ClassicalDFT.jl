@@ -20,7 +20,7 @@ pages:
     - julia -e 'using Pkg; Pkg.add("Documenter")'
     - cd docs
     - julia make.jl
-    - test "$CI_COMMIT_BRANCH" = "master" && rsync -r --delete docs/build/ "$SSH_SERVER":"$SSH_DIRECTORY"/docs/
+    - test "$CI_COMMIT_BRANCH" = "master" && rsync -r --delete build/ "$SSH_SERVER":"$SSH_DIRECTORY"/docs/
   artifacts:
     paths:
       - docs/build
