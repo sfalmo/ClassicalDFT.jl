@@ -7,12 +7,13 @@ A Julia package for classical density functional theory
 Type `]` in the Julia REPL to enter the package manager and run
 
 ```julia
-pkg> dev /path/to/ClassicalDFT.jl
+pkg> add https://gitlab.uni-bayreuth.de/bt306964/ClassicalDFT.jl.git
 ```
 
-`using ClassicalDFT` should now work in your default Julia environment.
-Changes (e.g. after `git pull`) will automatically be tracked if you install this package in development mode.
+Use `dev` instead of `add` to clone a development version into your `.julia/dev` directory.
+
+You can also clone this repository as usual and `add`/`dev` the local path.
 
 ## Usage
 
-Refer to the documentation for details.
+Refer to the [documentation](http://www.staff.uni-bayreuth.de/~bt306964/ClassicalDFT.jl/docs/).

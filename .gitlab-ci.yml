@@ -1,5 +1,5 @@
 .init_ssh: &init_ssh
-  - apt update && apt install -y openssh-client
+  - apt update -qq && apt install -y openssh-client git
   - eval $(ssh-agent -s)
   - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
   - mkdir -p ~/.ssh
@@ -9,15 +9,17 @@
   - ssh "$SSH_SERVER" "mkdir -p $SSH_DIRECTORY"
 
 
-image: julia:1.8
+image: julia:latest
 
 pages:
   stage: deploy
   before_script:
     - *init_ssh
   script:
+    - julia -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd()))'
     - julia -e 'using Pkg; Pkg.add("Documenter")'
-    - cd docs && julia make.jl
+    - cd docs
+    - julia make.jl
     - test "$CI_COMMIT_BRANCH" = "master" && rsync -r --delete docs/build/ "$SSH_SERVER":"$SSH_DIRECTORY"/docs/
   artifacts:
     paths:
