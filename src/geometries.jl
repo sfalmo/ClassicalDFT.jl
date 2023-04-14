@@ -16,7 +16,7 @@ end
 Return a boolean array which is `true` in regions of infinite external potential.
 """
 function Vextinf(geom::AbstractGeometry)
-    falses(length(similar(geom)))
+    falses(size(similar(geom)))
 end
 
 """
@@ -27,20 +27,6 @@ Set `a` to zero in invalid regions.
 function mask!(a::Array, geom::AbstractGeometry)
     a
 end
-
-"""
-    conv_func(geom::AbstractGeometry)
-
-Return the convolution function for the geometry `geom`.
-"""
-conv_func(geom::AbstractGeometry) = error("Not implemented for this geometry")
-
-"""
-    integrate_func(geom::AbstractGeometry)
-
-Return the integration function for the geometry `geom`.
-"""
-integrate_func(geom::AbstractGeometry) = error("Not implemented for this geometry")
 
 """
     similar(geom::AbstractGeometry)
@@ -66,17 +52,18 @@ struct PlanarGeometry <: AbstractGeometry
     zs::Vector
     dz::Real
     periodic::Bool
-    fftconv::Bool
+    integrate::Function
+    conv::Function
     function PlanarGeometry(L::Number, dz::Rational; periodic=true, fftconv=true)
         @assert numerator(dz) == 1 "dz must comply with the unit length"
         zs = collect(dz//2:dz:L-dz//2)
-        new(zs, dz, periodic, fftconv)
+        integrate = (f) -> dz * sum(f)
+        rfftP = fftconv ? plan_rfft(zs) : nothing
+        irfftP = fftconv ? plan_irfft(rfft(zs), length(zs)) : nothing
+        conv = (f, g) -> conv1d(f, g, dz; fft=fftconv, rfftP, irfftP)
+        new(zs, dz, periodic, integrate, conv)
     end
 end
-
-conv_func(geom::PlanarGeometry) = (f, g) -> conv1d(f, g, geom.dz; fft=geom.fftconv)
-
-integrate_func(geom::PlanarGeometry) = (f) -> geom.dz * sum(f)
 
 similar(geom::PlanarGeometry) = convert(Vector{Float64}, similar(geom.zs))
 
@@ -109,17 +96,18 @@ struct SphericalGeometry <: AbstractGeometry
     rs::Vector
     dr::Real
     Rsolute::Real
-    fftconv::Bool
+    integrate::Function
+    conv::Function
     function SphericalGeometry(Rmax::Number, dr::Rational; Rsolute::Number=1, fftconv=true)
         @assert numerator(dr) == 1 "dr must comply with the unit length"
         rs = collect(Rsolute-1:dr:Rmax+Rsolute)
-        new(rs, dr, Rsolute, fftconv)
+        integrate = (f) -> 4π * dr * sum(f .* rs .^ 2)
+        rfftP = fftconv ? plan_rfft(rs) : nothing
+        irfftP = fftconv ? plan_irfft(rfft(rs), length(rs)) : nothing
+        conv = (f, g) -> convradial_integratedout(f, g, rs; fft=fftconv, rfftP, irfftP)
+        new(rs, dr, Rsolute, integrate, conv)
     end
 end
-
-conv_func(geom::SphericalGeometry) = (f, g) -> convradial_integratedout(f, g, geom.rs; fft=geom.fftconv)
-
-integrate_func(geom::SphericalGeometry) = (f) -> 4π * geom.dr * sum(f .* geom.rs .^ 2)
 
 similar(geom::SphericalGeometry) = convert(Vector{Float64}, similar(geom.rs))
 

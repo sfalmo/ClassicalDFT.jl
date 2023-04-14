@@ -4,10 +4,12 @@ struct FMTWeights
     geom::AbstractGeometry
     ω::Dict{Int,Array{Float64}}
     ω_linindep_keys::Vector{Int}
-    ω⃗::Dict{Int,Array{SVector}}
+    ω⃗::Dict{Int,Array{<:SVector}}
     ω⃗_linindep_keys::Vector{Int}
     δn_δρ::Dict{Int,Array{Float64}}
-    δn⃗_δρ::Dict{Int,Array{SVector}}
+    δn⃗_δρ::Dict{Int,Array{<:SVector}}
+    n::Dict{Int,Array{Float64}}
+    n⃗::Dict{Int,Array{<:SVector}}
     fill_lindep!::Function
 end
 
@@ -39,9 +41,11 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
         s, v⃗
     end
     fill_lindep!(ω, ω⃗)
-    δn_δρ = Dict(a => s for (a, s) in ω)
-    δn⃗_δρ = Dict(a => -v for (a, v) in ω⃗)
-    FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, fill_lindep!)
+    δn_δρ = typeof(ω)(a => s for (a, s) in ω)
+    δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
+    n = deepcopy(ω)
+    n⃗ = deepcopy(ω⃗)
+    FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, n, n⃗, fill_lindep!)
 end
 
 function FMTWeights(geom::SphericalGeometry; R=0.5)
@@ -73,20 +77,24 @@ function FMTWeights(geom::SphericalGeometry; R=0.5)
         s, v⃗
     end
     fill_lindep!(ω, ω⃗)
-    δn_δρ = Dict(a => s for (a, s) in ω)
-    δn⃗_δρ = Dict(a => map(x -> [-x[1], x[2]], v) for (a, v) in ω⃗)
-    FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, fill_lindep!)
+    δn_δρ = typeof(ω)(a => s for (a, s) in ω)
+    δn⃗_δρ = typeof(ω⃗)(a => map(x -> [-x[1], x[2]], v) for (a, v) in ω⃗)
+    n = Dict{Int,Vector{Float64}}(a => zeros(length(ω[a])) for a in keys(ω))
+    n⃗ = Dict{Int,Vector{SVector{1,Float64}}}(a => zeros(SVector{1,Float64}, length(ω⃗[a])) for a in keys(ω⃗))
+    FMTWeights(geom, ω, ω_linindep_keys, ω⃗, ω⃗_linindep_keys, δn_δρ, δn⃗_δρ, n, n⃗, fill_lindep!)
 end
 
-function weighted_densities(weights::FMTWeights, ρ::Array)
-    conv = conv_func(weights.geom)
-    n = typeof(weights.ω)()
-    n⃗ = typeof(weights.ω⃗)()
+function weighted_densities!(weights::FMTWeights, ρ::Array)
+    conv = weights.geom.conv
+    ω = weights.ω
+    ω⃗ = weights.ω⃗
+    n = weights.n
+    n⃗ = weights.n⃗
     for a in weights.ω_linindep_keys
-        n[a] = mask!(conv(ρ, weights.ω[a]), weights.geom)
+        n[a] .= mask!(conv(ρ, ω[a]), weights.geom)
     end
     for a in weights.ω⃗_linindep_keys
-        n⃗[a] = mask!(conv(ρ, weights.ω⃗[a]), weights.geom)
+        n⃗[a] .= mask!(conv(ρ, ω⃗[a]), weights.geom)
     end
     weights.fill_lindep!(n, n⃗)
 end

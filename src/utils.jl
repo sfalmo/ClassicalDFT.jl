@@ -28,34 +28,59 @@ function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, d
     dx * result
 end
 
-function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
-    result = dx * irfft(rfft(f) .* rfft(g), length(f))
+function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
+    if isnothing(rfftP)
+        rfftP = plan_rfft(f)
+    end
+    fftresult = (rfftP * f) .* (rfftP * g)
+    if isnothing(irfftP)
+        irfftP = plan_irfft(fftresult, length(f))
+    end
+    result = dx .* (irfftP * fftresult)
     epstozero!(result)
 end
 
-function conv1d(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true)
-    fft ? conv1d_fft(f, g, dx) : conv1d_direct(f, g, dx)
+function conv1d(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true, fftkwargs...)
+    fft ? conv1d_fft(f, g, dx; fftkwargs...) : conv1d_direct(f, g, dx)
 end
 
-function conv1d(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, dx::Number=1; fft::Bool=true)
-    result = [similar(g⃗[i]) for i in keys(g⃗)]
+function conv1d(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, dx::Number=1; kwargs...)
+    result = [similar(g⃗[1]) for _ in g⃗]
     for i in keys(g⃗[1])
-        setindex!.(result, conv1d(f, getindex.(g⃗, i), dx; fft), i)
+        setindex!.(result, conv1d(f, getindex.(g⃗, i), dx; kwargs...), i)
     end
     result
 end
 
-conv1d(f⃗::Vector{<:SVector}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true) = conv1d(g, f⃗, dx; fft)
+conv1d(f⃗::Vector{<:SVector}, g::Vector{<:AbstractFloat}, dx::Number=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
 
-function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Number=1; fft::Bool=true)
-    result = zeros(size(f⃗))
+function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Number=1; kwargs...)
+    result = zeros(eltype(f⃗[1]), size(f⃗))
     for i in keys(f⃗[1])
-        result .+= conv1d(getindex.(f⃗, i), getindex.(g⃗, i), dx; fft)
+        result .+= conv1d(getindex.(f⃗, i), getindex.(g⃗, i), dx; kwargs...)
     end
     result
 end
 
-function fftradial(f::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat})
+# Convolution for (scalar and vectorial) radial functions after integrating out over the solid angle
+
+function convradial_integratedout(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
+    dr = rs[2] - rs[1]
+    conv1d(rs .* f, g, dr; kwargs...) ./ rs
+end
+
+function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+    dr = rs[2] - rs[1]
+    rf = rs .* f
+    copy(reinterpret(SVector{1,eltype(g⃗[1])}, (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs))
+end
+
+convradial_integratedout(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...) = reinterpret(eltype(f⃗[1]), convradial_integratedout(getindex.(f⃗, 1), g⃗, rs; kwargs...))
+
+
+# Experimental, currently not used
+
+function fftradial_native(f::Vector{<:AbstractFloat}, rs::Vector{<:Real})
     dr = rs[2] - rs[1]
     rf = rs .* f
     logicalrf = vcat(rf, -reverse(rf)[1:end-1])
@@ -65,9 +90,9 @@ function fftradial(f::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat})
     result * dr
 end
 
-ifftradial(f::Vector{<:AbstractFloat}, ks::Vector{<:AbstractFloat}) = fftradial(f, ks)
+ifftradial_native(f::Vector{<:AbstractFloat}, ks::Vector{<:Real}) = fftradial_native(f, ks)
 
-function fftradial(f⃗::Vector{Vector{T}} where {T<:AbstractFloat}, rs::Vector{<:AbstractFloat})
+function fftradial_native(f⃗::Vector{<:SVector}, rs::Vector{<:Real})
     dr = rs[2] - rs[1]
     f = getindex.(f⃗, 1)
     rf = rs .* f
@@ -81,22 +106,11 @@ function fftradial(f⃗::Vector{Vector{T}} where {T<:AbstractFloat}, rs::Vector{
     [[e] for e in result]
 end
 
-ifftradial(f⃗::Vector{Vector{T}} where T<:AbstractFloat, ks::Vector{<:AbstractFloat}) = -fftradial(f⃗, ks)
+ifftradial_native(f⃗::Vector{<:SVector}, ks::Vector{<:Real}) = -fftradial_native(f⃗, ks)
 
-function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat})
+function convradial_native(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real})
     dr = rs[2] - rs[1]
     ks = rfftfreq(2 * (length(f) - 1), float(1 / dr))
-    result = ifftradial(fftradial(f, rs) .* fftradial(g, rs), ks)
+    result = ifftradial_native(fftradial_native(f, rs) .* fftradial_native(g, rs), ks)
     epstozero!(result)
-end
-
-function convradial_integratedout(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:AbstractFloat}; fft::Bool=true)
-    dr = rs[2] - rs[1]
-    conv1d(rs .* f, g, dr; fft) ./ rs
-end
-
-function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{Vector{T}} where {T<:AbstractFloat}, rs::Vector{<:AbstractFloat}; fft::Bool=true)
-    dr = rs[2] - rs[1]
-    rf = rs .* f
-    (conv1d(rf, getindex.(g⃗, 1), dr; fft) + conv1d(rf, getindex.(g⃗, 2), dr; fft) ./ rs) ./ rs
 end
