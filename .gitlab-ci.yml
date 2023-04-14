@@ -1,4 +1,5 @@
 .init_ssh: &init_ssh
+  - apt update && apt install -y openssh-client
   - eval $(ssh-agent -s)
   - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
   - mkdir -p ~/.ssh
