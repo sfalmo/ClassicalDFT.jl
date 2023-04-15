@@ -9,9 +9,9 @@ include("callbacks.jl")
 include("minimization.jl")
 
 export PlanarGeometry, SphericalGeometry
-export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional
+export RosenfeldFMTFunctional, WhiteBearFMTFunctional, WhiteBearMkIIFMTFunctional, LennardJonesMeanFieldFunctional
+export SleepCallback, PrintInfoCallback, PlotCallback
 export PicardIterationSolver
-export SleepCallback, PrintInfoCallback, PrintΩCallback, PlotCallback
 export solve
 
 end # module ClassicalDFT

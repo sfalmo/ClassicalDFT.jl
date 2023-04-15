@@ -18,20 +18,20 @@ function (callback::SleepCallback)(args::CallbackArgs)
 end
 
 """
-    PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :residue]; every::Int=1)
+    PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :Δρ]; every::Int=10)
 
 Print various `quantities` during minimization.
-Possible symbols are `:iteration`, `:residue`, `:Ω`.
+Possible symbols are `:iteration`, `:Δρ`, `:Ω`.
 `every` sets the interval in terms of the iteration count to print output.
 """
 struct PrintInfoCallback <: AbstractCallback
     quantities::Vector{Symbol}
     every::Int
     print_funcs::Dict{Symbol,Function}
-    function PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :residue]; every::Int=10)
+    function PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :Δρ]; every::Int=10)
         print_funcs = Dict(
             :iteration => (args) -> args.iteration,
-            :residue => (args) -> args.residue,
+            :Δρ => (args) -> args.Δρ,
             :Ω => (args) -> Ω_func(args.functional)(args.ρ, args.Vext, args.μ, args.β),
         )
         new(quantities, every, print_funcs)

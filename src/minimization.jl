@@ -23,20 +23,23 @@ See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
 function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     ρ = ρ_init(functional)
-    Vext[Vextinf(functional.geom)] .= Inf
-    ρ[Vext.==Inf] .= 0
+    Δρ = zero(ρ)
+    valid = .!bcmask(functional.geom)
+    c₁ = c₁_func(functional)
     for callback in callbacks
         init(callback)
     end
     for i in 1:maxiter
-        residue = update!(ρ, functional, Vext, μ, β; solver)
+        update!(ρ, Δρ, c₁, Vext, μ, β; solver)
+        applybc!(ρ, functional.geom)
         clamp!(ρ, 0.0, Inf)
-        callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, residue, i)
+        Δρabsmax = maximum(abs.(Δρ[valid]))
+        callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, Δρabsmax, i)
         for callback in callbacks
             callback(callbackArgs)
         end
-        if residue < tol
-            println("Solver converged ($(i) iterations, |Δρ| = $(residue))")
+        if Δρabsmax < tol
+            println("Solver converged ($(i) iterations, |Δρ| = $(Δρabsmax))")
             break
         end
     end
@@ -60,9 +63,8 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function update!(ρ::Array, functional::AbstractFunctional, Vext::Array, μ::Number, β::Number; solver::PicardIterationSolver)
-    c₁ = c₁_func(functional)
-    ρnew = exp.(-β .* (Vext .- μ) .+ c₁(ρ))
+function update!(ρ::Array, Δρ::Array, c₁::Function, Vext::Array, μ::Number, β::Number; solver::PicardIterationSolver)
+    ρnew = exp.(-β .* (Vext .- μ) .+ c₁(ρ, β))
     ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρnew
-    maximum(abs.((ρnew-ρ)[isfinite.(Vext)]))
+    Δρ .= ρnew .- ρ
 end

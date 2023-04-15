@@ -19,12 +19,25 @@ Subclasses can differ in the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` and in
 """
 abstract type AbstractFMTFunctional <: AbstractFunctional end
 
+"""
+Abstract base class for mean field functionals.
+
+The excess free energy is given by
+
+``F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho(\\vec{r}) \\rho(\\vec{r}') \\phi(\\vert\\vec{r} - \\vec{r}'\\vert)``
+
+where ``\\phi(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean field approximation.
+
+Subclasses can differ in the form of ``\\phi(\\vert\\vec{r} - \\vec{r}'\\vert)``.
+"""
+abstract type AbstractMeanFieldFunctional <: AbstractFunctional end
+
 struct CallbackArgs
     functional::AbstractFunctional
     ρ::Array
     Vext::Array
     μ::Number
     β::Number
-    residue::Number
+    Δρ::Number
     iteration::Integer
 end

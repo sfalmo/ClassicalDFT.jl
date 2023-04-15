@@ -66,13 +66,17 @@ end
 
 function convradial_integratedout(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    conv1d(rs .* f, g, dr; kwargs...) ./ rs
+    result = conv1d(rs .* f, g, dr; kwargs...) ./ rs
+    result[rs.==0.0] .= 0
+    result
 end
 
 function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     rf = rs .* f
-    copy(reinterpret(SVector{1,eltype(g⃗[1])}, (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs))
+    result = (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs
+    result[rs.==0.0] .= 0
+    copy(reinterpret(SVector{1,eltype(g⃗[1])}, result))
 end
 
 convradial_integratedout(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...) = reinterpret(eltype(f⃗[1]), convradial_integratedout(getindex.(f⃗, 1), g⃗, rs; kwargs...))
@@ -99,7 +103,7 @@ function fftradial_native(f⃗::Vector{<:SVector}, rs::Vector{<:Real})
     logicalf = vcat(f, reverse(f)[1:end-1])
     logicalrf = vcat(rf, reverse(rf)[1:end-1])
     ks = rfftfreq(length(logicalf), float(1 / dr))
-    sinpart = -imag(rfft(logicalf)) ./ ks .^ 2
+    sinpart = -imag(rfft(logicalf)) ./ (ks .* ks)
     cospart = real(rfft(logicalrf)) ./ ks
     result = cospart - sinpart
     result[1] = 0

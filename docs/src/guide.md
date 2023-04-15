@@ -31,12 +31,12 @@ The main utility of ClassicalDFT is the [`solve`](@ref) function, which attempts
 
 For this, one has to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential `Vext`, chemical potential `μ`, inverse temperature `β`).
 
-In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and choose implicit hard walls at the borders via `periodic=false`.
+In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and choose implicit hard walls at the borders via `bc=:walls`.
 The physical system is chosen to consist of a hard sphere fluid described by the [`RosenfeldFMTFunctional`](@ref), and `Vext` within the box is set to zero.
 
 ```julia
 L, dz = 10, 1//10
-geom = PlanarGeometry(L, dz, periodic=false)
+geom = PlanarGeometry(L, dz; bc=:walls)
 functional = RosenfeldFMTFunctional(geom)
 Vext = zero(geom)
 μ, β = 3.0, 1.0
@@ -64,15 +64,14 @@ callbacks = [PrintInfoCallback(), PlotCallback()]
 
 ## Examples
 
-#### Hard spheres at planar hard walls
+#### Hard spheres within planar hard walls
 
 ```julia
 using ClassicalDFT
 
 L = 10
 dz = 1//100
-periodic = false
-geom = PlanarGeometry(L, dz, periodic)
+geom = PlanarGeometry(L, dz; bc=:walls)
 Vext = zero(geom)
 μ = 3.0
 functional = RosenfeldFMTFunctional(geom)
@@ -81,7 +80,7 @@ callbacks = [PrintInfoCallback(), PlotCallback()]
 solve(functional, Vext, μ; solver, callbacks)
 ```
 
-#### Hard spheres in contact with a hard spherical solute
+#### Hard spheres in a hard spherical shell
 
 ```julia
 using ClassicalDFT
@@ -89,7 +88,7 @@ using ClassicalDFT
 Rmax = 10
 dr = 1//100
 Rsolute = 2.0
-geom = SphericalGeometry(Rmax, dr, Rsolute)
+geom = SphericalGeometry(Rmax, dr; Rsolute)
 Vext = zero(geom)
 μ = 3.0
 functional = RosenfeldFMTFunctional(geom)

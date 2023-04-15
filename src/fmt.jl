@@ -91,10 +91,10 @@ function weighted_densities!(weights::FMTWeights, ρ::Array)
     n = weights.n
     n⃗ = weights.n⃗
     for a in weights.ω_linindep_keys
-        n[a] .= mask!(conv(ρ, ω[a]), weights.geom)
+        n[a] .= conv(ρ, ω[a])
     end
     for a in weights.ω⃗_linindep_keys
-        n⃗[a] .= mask!(conv(ρ, ω⃗[a]), weights.geom)
+        n⃗[a] .= conv(ρ, ω⃗[a])
     end
     weights.fill_lindep!(n, n⃗)
 end
