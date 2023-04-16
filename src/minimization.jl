@@ -4,6 +4,16 @@ function ρ_init(functional; ρb=0.5)
 end
 
 """
+    update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
+
+One iteration step which updates the density profile `\rho` via the solve method `solver` and given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
+Returns the difference ``\\Delta\\rho`` of left and right hand side of the DFT Euler-Lagrange equation to evaluate convergence.
+
+See also [`solve`](@ref).
+"""
+update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number) = error("To be implemented by concrete solver")
+
+"""
     solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; <keyword arguments>)
 
 Solve the DFT Euler-Lagrange equation
@@ -30,7 +40,7 @@ function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Numb
         init(callback)
     end
     for i in 1:maxiter
-        update!(ρ, Δρ, c₁, Vext, μ, β; solver)
+        Δρ .= update!(ρ, solver, c₁, Vext, μ, β)
         applybc!(ρ, functional.geom)
         clamp!(ρ, 0.0, Inf)
         Δρabsmax = maximum(abs.(Δρ[valid]))
@@ -52,7 +62,7 @@ end
 Construct a solver that uses Picard iteration with mixing parameter `α`.
 One iteration step has the form
 
-``\\rho_{i+1} = (1 - \\alpha) \\rho_i + \\alpha \\rho_\\mathrm{new}``
+``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{new}``
 
 where ``\\rho_\\mathrm{new}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho_i``.
 """
@@ -63,8 +73,8 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function update!(ρ::Array, Δρ::Array, c₁::Function, Vext::Array, μ::Number, β::Number; solver::PicardIterationSolver)
+function update!(ρ::Array, solver::PicardIterationSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
     ρnew = exp.(-β .* (Vext .- μ) .+ c₁(ρ, β))
     ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρnew
-    Δρ .= ρnew .- ρ
+    ρnew .- ρ
 end

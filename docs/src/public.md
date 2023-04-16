@@ -29,6 +29,22 @@ Private = false
 Pages = ["functionals.jl"]
 ```
 
+### Fundamental measure theory
+
+```@autodocs
+Modules = [ClassicalDFT]
+Private = false
+Pages = ["functionals/fmt.jl"]
+```
+
+### Mean field
+
+```@autodocs
+Modules = [ClassicalDFT]
+Private = false
+Pages = ["functionals/meanfield.jl"]
+```
+
 ## Callbacks
 
 ```@autodocs

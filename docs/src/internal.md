@@ -1,11 +1,11 @@
 # Internals
 
-## Types
+## [Minimization](@id Internal-Minimization)
 
 ```@autodocs
 Modules = [ClassicalDFT]
 Public = false
-Pages = ["types.jl"]
+Pages = ["minimization.jl"]
 ```
 
 ## [Geometries](@id Internal-Geometries)
@@ -21,7 +21,23 @@ Pages = ["geometries.jl"]
 ```@autodocs
 Modules = [ClassicalDFT]
 Public = false
-Pages = ["functionals.jl", "fmt.jl"]
+Pages = ["functionals.jl", "functionals/fmt.jl", "functionals/meanfield.jl"]
+```
+
+## [Callbacks](@id Internal-Callbacks)
+
+```@autodocs
+Modules = [ClassicalDFT]
+Public = false
+Pages = ["callbacks.jl"]
+```
+
+## Types
+
+```@autodocs
+Modules = [ClassicalDFT]
+Public = false
+Pages = ["types.jl"]
 ```
 
 ## Utils

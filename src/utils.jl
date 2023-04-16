@@ -20,6 +20,11 @@ function epstozero!(a, epsval=nothing)
     replace!(x -> abs(x) < eps(epsval) ? 0 : x, a)
 end
 
+"""
+    conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
+
+Evaluate a one-dimensional convolution directly in real space. `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+"""
 function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
     result = zero(f)
     for i in 1:length(f)
@@ -28,6 +33,12 @@ function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, d
     dx * result
 end
 
+"""
+    conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
+
+Evaluate a one-dimensional convolution via the convolution theorem in Fourier space. `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+Plans for the real FFT and iFFT can be provided in `rfftP` and `irfftP` for performance, otherwise they are evaluated on-the-fly.
+"""
 function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
     if isnothing(rfftP)
         rfftP = plan_rfft(f)
@@ -40,6 +51,15 @@ function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::
     epstozero!(result)
 end
 
+"""
+    conv1d(f::Vector, g::Vector, dx::Number=1; fft::Bool=true, fftkwargs...)
+
+Wrapper for evaluating one-dimensional convolutions in real or Fourier space (depending on the value of `fft`).
+Elements of `f` and `g` can be scalar or `SVector`s.
+`fftkwargs` are forwarded to the Fourier convolution method.
+
+See also [`conv1d_direct`](@ref), [`conv1d_fft`](@ref).
+"""
 function conv1d(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true, fftkwargs...)
     fft ? conv1d_fft(f, g, dx; fftkwargs...) : conv1d_direct(f, g, dx)
 end
@@ -62,16 +82,24 @@ function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Number=1; 
     result
 end
 
-# Convolution for (scalar and vectorial) radial functions after integrating out over the solid angle
+"""
+    convradial(f::Vector, g::Vector, rs::Vector{<:Real}=1; kwargs...)
 
-function convradial_integratedout(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
+Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
+Elements of `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
+When integrating out the latter over ``\\Omega``, two contributions arise, which are defined to be the components of the `SVector`.
+`kwargs` are forwarded to the one-dimensional convolution method.
+
+See also [`SphericalGeometry`](@ref), [`conv1d`](@ref).
+"""
+function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     result = conv1d(rs .* f, g, dr; kwargs...) ./ rs
     result[rs.==0.0] .= 0
     result
 end
 
-function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+function convradial(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     rf = rs .* f
     result = (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs
@@ -79,7 +107,7 @@ function convradial_integratedout(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVe
     copy(reinterpret(SVector{1,eltype(g⃗[1])}, result))
 end
 
-convradial_integratedout(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...) = reinterpret(eltype(f⃗[1]), convradial_integratedout(getindex.(f⃗, 1), g⃗, rs; kwargs...))
+convradial(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...) = reinterpret(eltype(f⃗[1]), convradial(getindex.(f⃗, 1), g⃗, rs; kwargs...))
 
 
 # Experimental, currently not used

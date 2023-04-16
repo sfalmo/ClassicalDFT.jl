@@ -39,26 +39,30 @@ Plot the one-body quantity `a` in the given geometry `geom`.
 plot_profile(geom::AbstractGeometry, a::Array) = error("To be implemented by concrete geometries")
 
 """
-    PlanarGeometry(L::Number, dz::Rational; bc=:periodic, fftconv=true)
+    PlanarGeometry(L::Number, dz::Rational; bc=:periodic, bcpad::Rational=1, fftconv=true)
 
-Construct a planar coordinate system with length `L` and discretization `dz` with boundary conditions `bc` (one of `:periodic`, `:walls`).
+Construct a planar coordinate system with length `L` and discretization `dz` with boundary conditions `bc` (one of `:periodic`, `:walls`) and padding `bcpad`.
 All quantities are assumed to depend only on the direction ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
 `fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct PlanarGeometry <: AbstractGeometry
     zs::Vector
     bc::Symbol
+    bcpad::Number
     integrate::Function
     conv::Function
-    function PlanarGeometry(L::Number, dz::Rational; bc=:periodic, fftconv=true)
-        @assert numerator(dz) == 1 "The unit length must be divisible by dz"
+    function PlanarGeometry(L::Number, dz::Rational; bc=:periodic, bcpad::Number=1, fftconv=true)
         @assert bc ∈ [:periodic, :walls]
-        zs = collect(0:dz:L)
+        if bc == :periodic
+            println("Warning: setting bcpad=0 for bc=:periodic")
+            bcpad = 0
+        end
+        zs = collect(-bcpad:dz:L+bcpad)
         integrate = (f) -> dz * sum(f)
         rfftP = fftconv ? plan_rfft(zs) : nothing
         irfftP = fftconv ? plan_irfft(rfft(zs), length(zs)) : nothing
         conv = (f, g) -> conv1d(f, g, dz; fft=fftconv, rfftP, irfftP)
-        new(zs, bc, integrate, conv)
+        new(zs, bc, bcpad, integrate, conv)
     end
 end
 
@@ -68,7 +72,7 @@ plot_profile(geom::PlanarGeometry, a::Array) = scatter(x=geom.zs, y=a)
 
 function bcmask(geom::PlanarGeometry)
     if geom.bc == :walls
-        return geom.zs .< 1.0 .|| geom.zs .> geom.zs[end] - 1
+        return geom.zs .< 0 .|| geom.zs .> geom.zs[end] - geom.bcpad
     end
     falses(size(similar(geom)))
 end
@@ -89,18 +93,18 @@ All quantities are assumed to depend only on the radial distance ``r`` and to be
 """
 struct SphericalGeometry <: AbstractGeometry
     rs::Vector
-    Rsolute::Real
+    Rsolute::Number
+    bcpad::Number
     integrate::Function
     conv::Function
-    function SphericalGeometry(Rmax::Number, dr::Rational; Rsolute::Number=1, fftconv=true)
-        @assert numerator(dr) == 1 "The unit length must be divisible by dr"
+    function SphericalGeometry(Rmax::Number, dr::Rational; Rsolute::Number=1, bcpad::Number=1, fftconv=true)
         @assert Rsolute >= 1
-        rs = collect(Rsolute-1:dr:Rmax+Rsolute)
+        rs = collect(Rsolute-bcpad:dr:Rmax+Rsolute+bcpad)
         integrate = (f) -> 4π * dr * sum(f .* rs .* rs)
         rfftP = fftconv ? plan_rfft(rs) : nothing
         irfftP = fftconv ? plan_irfft(rfft(rs), length(rs)) : nothing
-        conv = (f, g) -> convradial_integratedout(f, g, rs; fft=fftconv, rfftP, irfftP)
-        new(rs, Rsolute, integrate, conv)
+        conv = (f, g) -> convradial(f, g, rs; fft=fftconv, rfftP, irfftP)
+        new(rs, Rsolute, bcpad, integrate, conv)
     end
 end
 
@@ -108,9 +112,7 @@ similar(geom::SphericalGeometry) = convert(Vector{Float64}, similar(geom.rs))
 
 plot_profile(geom::SphericalGeometry, a::Array) = scatter(x=geom.rs, y=a)
 
-function bcmask(geom::SphericalGeometry)
-    geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - 1
-end
+bcmask(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.rs[end] - geom.bcpad
 
 function applybc!(a::Vector, geom::SphericalGeometry)
     a[bcmask(geom)] .= zero(a[1])

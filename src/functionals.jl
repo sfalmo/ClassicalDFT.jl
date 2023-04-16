@@ -1,5 +1,3 @@
-using LinearAlgebra
-
 """
     Ω_func(functional::AbstractFunctional)
 
@@ -28,187 +26,51 @@ Return the direct correlation function ``c_1[\\rho]`` for a given `functional`.
 c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
 
 """
-    RosenfeldFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
+    CompositeFunctional(functionals::AbstractFunctional...)
 
-Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. 63, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with radius `R` in the geometry `geom`.
+Construct a functional that is a sum of other functionals.
+A popular example is the hard-sphere + mean-field functional ``F_\\mathrm{exc}[\\rho] = F_\\mathrm{exc}^\\mathrm{HS}[\\rho] + F_\\mathrm{exc}^\\mathrm{MF}[\\rho]``.
 """
-struct RosenfeldFMTFunctional <: AbstractFMTFunctional
+struct CompositeFunctional <: AbstractFunctional
     geom::AbstractGeometry
-    weights::FMTWeights
-    ϕ_func::Function
-    ∂ϕ_∂n_funcs::Dict{Int,Function}
-    ∂ϕ_∂n⃗_funcs::Dict{Int,Function}
-    function RosenfeldFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
-        ϕ_func(n, n⃗) = @. -n[0] * log(1 - n[3]) +
-                           (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-                           (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
-        ∂ϕ_∂n_funcs = @. Dict(
-            0 => (n, n⃗) -> -log(1 - n[3]),
-            1 => (n, n⃗) -> n[2] / (1 - n[3]),
-            2 => (n, n⃗) -> n[1] / (1 - n[3]) +
-                            (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2),
-            3 => (n, n⃗) -> n[0] / (1 - n[3]) +
-                            (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 +
-                            (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3),
-        )
-        ∂ϕ_∂n⃗_funcs = @. Dict(
-            1 => (n, n⃗) -> -n⃗[2] / (1 - n[3]),
-            2 => (n, n⃗) -> -n⃗[1] / (1 - n[3]) -
-                            n[2] * n⃗[2] / (4π * (1 - n[3])^2),
-        )
-        new(geom, FMTWeights(geom; R), ϕ_func, ∂ϕ_∂n_funcs, ∂ϕ_∂n⃗_funcs)
+    functionals::Tuple{<:AbstractFunctional}
+    function CompositeFunctional(functionals::AbstractFunctional...)
+        geom = functionals[1].geom
+        for f in functionals
+            @assert f.geom == geom "Constituents of CompositeFunctional must have same geometry"
+        end
+        new(geom, functionals)
     end
 end
 
-"""
-    WhiteBearFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
-
-Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter 14, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with radius `R` in the geometry `geom`.
-"""
-struct WhiteBearFMTFunctional <: AbstractFMTFunctional
-    geom::AbstractGeometry
-    weights::FMTWeights
-    ϕ_func::Function
-    ∂ϕ_∂n_funcs::Dict{Int,Function}
-    ∂ϕ_∂n⃗_funcs::Dict{Int,Function}
-    function WhiteBearFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
-        ϕ_func(n, n⃗) = @. -n[0] * log(1 - n[3]) +
-                           (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-                           (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (36π * n[3]^2 * (1 - n[3])^2)
-        ∂ϕ_∂n_funcs = @. Dict(
-            0 => (n, n⃗) -> -log(1 - n[3]),
-            1 => (n, n⃗) -> n[2] / (1 - n[3]),
-            2 => (n, n⃗) -> n[1] / (1 - n[3]) +
-                            (n[2]^2 - n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (12π * n[3]^2 * (1 - n[3])^2),
-            3 => (n, n⃗) -> n[0] / (1 - n[3]) +
-                            (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 -
-                            (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (2(1 - n[3])^3 * log(1 - n[3]) + n[3] * (2 - 5n[3] + n[3]^2)) / (36π * n[3]^3 * (1 - n[3])^3),
-        )
-        ∂ϕ_∂n⃗_funcs = @. Dict(
-            1 => (n, n⃗) -> -n⃗[2] / (1 - n[3]),
-            2 => (n, n⃗) -> -n⃗[1] / (1 - n[3]) -
-                            n[2] * n⃗[2] * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (6π * n[3]^2 * (1 - n[3])^2),
-        )
-        new(geom, FMTWeights(geom; R), ϕ_func, ∂ϕ_∂n_funcs, ∂ϕ_∂n⃗_funcs)
+function Fexc_func(functional::CompositeFunctional)
+    Fexcs = []
+    for f in functional
+        push!(Fexcs, Fexc_func(f))
     end
-end
-
-"""
-    WhiteBearMkIIFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
-
-Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter 18, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with radius `R` in the geometry `geom`.
-"""
-struct WhiteBearMkIIFMTFunctional <: AbstractFMTFunctional
-    geom::AbstractGeometry
-    weights::FMTWeights
-    ϕ_func::Function
-    ∂ϕ_∂n_funcs::Dict{Int,Function}
-    ∂ϕ_∂n⃗_funcs::Dict{Int,Function}
-    function WhiteBearMkIIFMTFunctional(geom::AbstractGeometry; R::Number=0.5)
-        ϕ₂(n₃) = (2n₃ - n₃^2 + 2(1 - n₃) * log(1 - n₃)) / n₃
-        dϕ₂_dn₃(n₃) = -(n₃ * (2 + n₃) + 2log(1 - n₃)) / n₃^2
-        ϕ₃(n₃) = (2n₃ - 3n₃^2 + 2n₃^3 + 2(1 - n₃)^2 * log(1 - n₃)) / n₃^2
-        dϕ₃_dn₃(n₃) = -2(1 - n₃) * (n₃ * (2 + n₃) + 2log(1 - n₃)) / n₃^3
-        ϕ_func(n, n⃗) = @. -n[0] * log(1 - n[3]) +
-                           (1 + ϕ₂(n[3]) / 3) * (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-                           (1 - ϕ₃(n[3]) / 3) * (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
-        ∂ϕ_∂n_funcs = @. Dict(
-            0 => (n, n⃗) -> -log(1 - n[3]),
-            1 => (n, n⃗) -> (1 + ϕ₂(n[3]) / 3) * n[2] / (1 - n[3]),
-            2 => (n, n⃗) -> (1 + ϕ₂(n[3]) / 3) * n[1] / (1 - n[3]) +
-                            (1 - ϕ₃(n[3]) / 3) * (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2),
-            3 => (n, n⃗) -> n[0] / (1 - n[3]) +
-                            (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) * (dϕ₂_dn₃(n[3]) / 3 + (1 + ϕ₂(n[3]) / 3) / (1 - n[3])) / (1 - n[3]) +
-                            (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (-dϕ₃_dn₃(n[3]) / 3 + 2(1 - ϕ₃(n[3]) / 3) / (1 - n[3])) / (24π * (1 - n[3])^2),
-        )
-        ∂ϕ_∂n⃗_funcs = @. Dict(
-            1 => (n, n⃗) -> -(1 + ϕ₂(n[3]) / 3) * n⃗[2] / (1 - n[3]),
-            2 => (n, n⃗) -> -(1 + ϕ₂(n[3]) / 3) * n⃗[1] / (1 - n[3]) -
-                            (1 - ϕ₃(n[3]) / 3) * n[2] * n⃗[2] / (4π * (1 - n[3])^2),
-        )
-        new(geom, FMTWeights(geom; R), ϕ_func, ∂ϕ_∂n_funcs, ∂ϕ_∂n⃗_funcs)
-    end
-end
-
-function Fexc_func(functional::AbstractFMTFunctional)
-    weights = functional.weights
-    integrate = functional.geom.integrate
-    ϕ_func = functional.ϕ_func
     function (ρ::Array, β::Number)
-        n, n⃗ = weighted_densities!(weights, ρ)
-        integrate(ϕ_func(n, n⃗))
+        result = 0
+        for Fexc in Fexcs
+            result += Fexc(ρ, β)
+        end
+        result
     end
 end
 
-function c₁_func(functional::AbstractFMTFunctional)
-    weights = functional.weights
-    conv = functional.geom.conv
-    δn_δρ = weights.δn_δρ
-    δn⃗_δρ = weights.δn⃗_δρ
-    ∂ϕ_∂n_funcs = functional.∂ϕ_∂n_funcs
-    ∂ϕ_∂n⃗_funcs = functional.∂ϕ_∂n⃗_funcs
-    ∂ϕ_∂n = deepcopy(weights.n)
-    ∂ϕ_∂n⃗ = deepcopy(weights.n⃗)
-    invalidtozero = x -> all(isfinite, x) ? x : zero(x)
-    epssafe = eps(100.0)
+function c₁_func(functional::CompositeFunctional)
+    c₁s = []
+    for f in functional
+        push!(c₁s, c₁_func(f))
+    end
     result = zero(functional.geom)
     function (ρ::Array, β::Number)
         result .= 0
-        weighted_densities!(weights, ρ)
-        n = weights.n
-        n⃗ = weights.n⃗
-        clamp!(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
-        for a in keys(∂ϕ_∂n_funcs)
-            ∂ϕ_∂n[a] .= replace!(invalidtozero, ∂ϕ_∂n_funcs[a](n, n⃗))
-            result .+= conv(∂ϕ_∂n[a], δn_δρ[a])
+        for c₁ in c₁s
+            result .+= c₁(ρ, β)
         end
-        for a in keys(∂ϕ_∂n⃗_funcs)
-            ∂ϕ_∂n⃗[a] .= replace!(invalidtozero, ∂ϕ_∂n⃗_funcs[a](n, n⃗))
-            result .+= conv(∂ϕ_∂n⃗[a], δn⃗_δρ[a])
-        end
-        -result
+        result
     end
 end
 
-"""
-    LennardJonesMeanFieldFunctional(geom::AbstractGeometry; rcut::Number=2.5)
-
-Construct the Lennard-Jones mean field functional in the geometry `geom` with a pair potential cutoff distance of `rcut`.
-"""
-struct LennardJonesMeanFieldFunctional <: AbstractMeanFieldFunctional
-    geom::AbstractGeometry
-    ϕ::Array
-    function LennardJonesMeanFieldFunctional(geom::PlanarGeometry; rcut::Number=2.5)
-        rmin = 2^(1 / 6)
-        function ϕ_func(z)
-            if z <= rmin
-                return π * (z^2 - rmin^2 + 0.8 * (rmin^-10 - rcut^-10) - 2 * (rmin^-4 - rcut^-4))
-            end
-            if z <= rcut
-                return π * (0.8 * (z^-10 - rcut^-10) - 2 * (z^-4 - rcut^-4))
-            end
-            0
-        end
-        zs = geom.zs - geom.zs[0]
-        ϕ = ϕ_func.(zs)
-        ϕ[2:end] += reverse(ϕ)[1:end-1]
-        new(geom, ϕ)
-    end
-end
-
-function Fexc_func(functional::AbstractMeanFieldFunctional)
-    integrate = functional.geom.integrate
-    conv = functional.geom.conv
-    ϕ = functional.ϕ
-    function (ρ::Array, β::Number)
-        0.5 * integrate(ρ .* conv(ρ, ϕ))
-    end
-end
-
-function c₁_func(functional::AbstractMeanFieldFunctional)
-    conv = functional.geom.conv
-    ϕ = functional.ϕ
-    function (ρ::Array, β::Number)
-        -β * conv(ρ, ϕ)
-    end
-end
+include("functionals/fmt.jl")
+include("functionals/meanfield.jl")
