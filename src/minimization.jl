@@ -6,7 +6,7 @@ end
 """
     update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
 
-One iteration step which updates the density profile `\rho` via the solve method `solver` and given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
+One iteration step which updates the density profile `ρ` via the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
 Returns the difference ``\\Delta\\rho`` of left and right hand side of the DFT Euler-Lagrange equation to evaluate convergence.
 
 See also [`solve`](@ref).
