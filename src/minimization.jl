@@ -1,12 +1,21 @@
-function ρ_init(functional; ρb=0.5)
-    ρ = similar(functional.geom)
+function ρ_init(geom; ρb=0.5)
+    ρ = zero(coordinates(geom))
     fill!(ρ, ρb)
+end
+
+function Vext_init(Vext::Array, geom::AbstractGeometry)
+    @assert size(Vext) == size(coordinates(geom)) "Vext must match the coordinates of the geometry"
+    Vext
+end
+
+function Vext_init(Vext::Function, geom::AbstractGeometry)
+    Vext.(coordinates(geom))
 end
 
 """
     update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
 
-One iteration step which updates the density profile `ρ` via the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
+One iteration step which updates the density profile `ρ` according to the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
 Returns the difference ``\\Delta\\rho`` of left and right hand side of the DFT Euler-Lagrange equation to evaluate convergence.
 
 See also [`solve`](@ref).
@@ -14,14 +23,18 @@ See also [`solve`](@ref).
 update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number) = error("To be implemented by concrete solver")
 
 """
-    solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; <keyword arguments>)
+    solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; <keyword arguments>)
 
 Solve the DFT Euler-Lagrange equation
 
 ``\\rho(\\vec{r}) = \\exp\\left(-\\beta (V_\\mathrm{ext}(\\vec{r}) - \\mu) + c_1[\\rho](\\vec{r})\\right)``
 
 and return the density profile ``\\rho(\\vec{r})``.
-The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the given `functional` and the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected as a discretized array in `Vext`.
+The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the given `functional` and the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected in `Vext`.
+
+!!! note
+    `Vext` can be given as a discretized array or as a function.
+    In both cases, compatibility with the geometry of the functional must be ensured.
 
 # Arguments
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
@@ -31,12 +44,13 @@ The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the gi
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
-    ρ = ρ_init(functional)
-    Δρ = zero(ρ)
-    valid = .!boundarymask(functional.geom)
+function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+    ρ = ρ_init(functional.geom)
+    Vext = Vext_init(Vext, functional.geom)
     ρ[Vext.==Inf] .= 0
     c₁ = c₁_func(functional)
+    Δρ = zero(ρ)
+    valid = .!boundarymask(functional.geom)
     for callback in callbacks
         init(callback)
     end

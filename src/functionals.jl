@@ -62,7 +62,7 @@ function c₁_func(functional::CompositeFunctional)
     for f in functional
         push!(c₁s, c₁_func(f))
     end
-    result = zero(functional.geom)
+    result = zero(coordinates(functional.geom))
     function (ρ::Array, β::Number)
         result .= 0
         for c₁ in c₁s

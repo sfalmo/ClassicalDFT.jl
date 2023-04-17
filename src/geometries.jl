@@ -1,21 +1,9 @@
-import Base: similar, zero
-
 """
-    zero(geom::AbstractGeometry)
+    coordinates(geom::AbstractGeometry)
 
-Return an array that conforms with `geom` and that is filled with zeros.
+Return an array with the coordinates of `geom`.
 """
-function zero(geom::AbstractGeometry)
-    a = similar(geom)
-    fill!(a, 0)
-end
-
-"""
-    similar(geom::AbstractGeometry)
-
-Return an array that has the same shape as the coordinates of `geom`.
-"""
-similar(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
+coordinates(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
 
 """
     integrate_func(geom::AbstractGeometry)
@@ -43,7 +31,7 @@ ensurepadding!(geom::AbstractGeometry, pad::Number) = nothing
 
 Return bool array with `true` in regions that are controlled by the boundary conditions.
 """
-boundarymask(geom::AbstractGeometry) = falses(size(similar(geom)))
+boundarymask(geom::AbstractGeometry) = falses(size(coordinates(geom)))
 
 """
     applyboundary!(a::Array, geom::AbstractGeometry)
@@ -57,7 +45,7 @@ applyboundary!(a::Array, geom::AbstractGeometry) = a
 
 Plot the one-body quantity `a` in the given geometry `geom`.
 """
-plot_profile(geom::AbstractGeometry, a::Array) = scatter(x=collect(1:length(a)), y=a)
+plot_profile(geom::AbstractGeometry, a::Array) = scatter(x=coordinates(geom), y=a)
 
 """
     PlanarGeometry(L::Number, dz::Rational; boundary=:periodic, fftconv=true)
@@ -81,6 +69,8 @@ struct PlanarGeometry <: AbstractGeometry
     end
 end
 
+coordinates(geom::PlanarGeometry) = geom.zs
+
 function integrate_func(geom::PlanarGeometry)
     f -> geom.dz * sum(f)
 end
@@ -91,10 +81,6 @@ function conv_func(geom::PlanarGeometry)
     irfftP = geom.fftconv ? plan_irfft(rfft(zs), length(zs)) : nothing
     (f, g) -> conv1d(f, g, geom.dz; fft=geom.fftconv, rfftP, irfftP)
 end
-
-similar(geom::PlanarGeometry) = convert(Vector{Float64}, similar(geom.zs))
-
-plot_profile(geom::PlanarGeometry, a::Array) = scatter(x=geom.zs, y=a)
 
 function ensurepadding!(geom::PlanarGeometry, pad::Number)
     if abs(geom.zs[1]) >= pad || geom.boundary == :periodic
@@ -117,28 +103,30 @@ function applyboundary!(a::Vector, geom::PlanarGeometry)
 end
 
 """
-    SphericalGeometry(Rmax::Number, dr::Rational, Rsolute::Number=1; boundary=:walls, fftconv=true)
+    SphericalGeometry(R::Number, dr::Rational, Rsolute::Number=1; boundary=:walls, fftconv=true)
 
-Construct a spherical coordinate system with maximum radius `Rmax+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
+Construct a spherical coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
 `fftconv` determines if convolutions are evaluated in Fourier space.
 
 All quantities are assumed to depend only on the radial distance ``r`` and to be integrated out over the solid angle ``\\Omega``.
 """
 struct SphericalGeometry <: AbstractGeometry
-    Rmax::Number
+    R::Number
     Rsolute::Number
     rs::Vector
     dr::Rational
     boundary::Symbol
     fftconv::Bool
-    function SphericalGeometry(Rmax::Number, dr::Rational, Rsolute::Number=1; boundary=:walls, fftconv=true)
+    function SphericalGeometry(R::Number, dr::Rational, Rsolute::Number=1; boundary=:walls, fftconv=true)
         @assert Rsolute >= 1
         @assert boundary ∈ [:walls]
-        rs = float(collect(0:dr:Rmax)) .+ Rsolute
-        @assert Rsolute + 1 ∈ rs && Rmax + Rsolute ∈ rs "dr must comply with the unit length and Rmax"
-        new(Rmax, Rsolute, rs, dr, boundary, fftconv)
+        rs = float(collect(0:dr:R)) .+ Rsolute
+        @assert Rsolute + 1 ∈ rs && R + Rsolute ∈ rs "dr must comply with the unit length and R"
+        new(R, Rsolute, rs, dr, boundary, fftconv)
     end
 end
+
+coordinates(geom::SphericalGeometry) = geom.rs
 
 function integrate_func(geom::SphericalGeometry)
     rs = copy(geom.rs)
@@ -153,22 +141,18 @@ function conv_func(geom::SphericalGeometry)
     (f, g) -> convradial(f, g, rs; fft=geom.fftconv, rfftP, irfftP)
 end
 
-similar(geom::SphericalGeometry) = convert(Vector{Float64}, similar(geom.rs))
-
-plot_profile(geom::SphericalGeometry, a::Array) = scatter(x=geom.rs, y=a)
-
 function ensurepadding!(geom::SphericalGeometry, pad::Number)
     if abs(geom.Rsolute - geom.rs[1]) >= pad
         return
     end
     dr = geom.dr
     empty!(geom.rs)
-    push!(geom.rs, ((0:dr:geom.Rmax) .+ geom.Rsolute)...)
+    push!(geom.rs, ((0:dr:geom.R) .+ geom.Rsolute)...)
     pushfirst!(geom.rs, ((-pad:dr:-dr) .+ geom.Rsolute)...)
-    push!(geom.rs, ((dr:dr:pad) .+ geom.Rsolute .+ geom.Rmax)...)
+    push!(geom.rs, ((dr:dr:pad) .+ geom.Rsolute .+ geom.R)...)
 end
 
-boundarymask(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.Rsolute + geom.Rmax
+boundarymask(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.Rsolute + geom.R
 
 function applyboundary!(a::Vector, geom::SphericalGeometry)
     a[boundarymask(geom)] .= [zero(a[1])]

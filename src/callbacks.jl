@@ -1,3 +1,4 @@
+using Printf
 using PlotlyJS
 
 function init(callback::AbstractCallback)
@@ -39,7 +40,7 @@ struct PrintInfoCallback <: AbstractCallback
 end
 
 function init(callback::PrintInfoCallback)
-    println(join(callback.quantities, "\t"))
+    println(Printf.format(Printf.Format("%-15s"^length(callback.quantities)), callback.quantities...))
 end
 
 function (callback::PrintInfoCallback)(args::CallbackArgs)
@@ -50,7 +51,7 @@ function (callback::PrintInfoCallback)(args::CallbackArgs)
     for q in callback.quantities
         push!(values, callback.print_funcs[q](args))
     end
-    println(join(values, "\t"))
+    println(Printf.format(Printf.Format("%-15g"^length(values)), values...))
 end
 
 """

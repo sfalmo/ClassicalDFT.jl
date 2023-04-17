@@ -47,13 +47,9 @@ The physical system is chosen to consist of a hard sphere fluid described by the
 L, dz = 10, 1//10
 geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFMTFunctional(geom)
-Vext = zero(geom)
+Vext(z) = 0
 μ, β = 3.0, 1.0
 ```
-
-!!! note
-    `Base.zero(geom)` returns a zero-filled array for the geometry `geom`.
-    However, constructors of functionals might add additional padding to the coordinates of `geom`, so call this function only after the initialization of the functional.
 
 We can pass this setup to the [`solve`](@ref) function, which performs the functional minimization and returns the resulting density profile `ρ`.
 
@@ -62,10 +58,10 @@ We can pass this setup to the [`solve`](@ref) function, which performs the funct
 ```
 
 !!! note
-    [`solve`](@ref) also takes keyword arguments to customize the minimization method and further parameters.
+    The numerical details of the minimization can be controlled with keyword arguments of [`solve`](@ref).
 
-To show information about the minimization progress, one can supply [callbacks](@ref Callbacks) to [`solve`](@ref).
-For example, the following prints the iteration count and residue ``\Vert\Delta\rho\Vert_\infty`` and an interactive plot of the density profile is shown during minimization:
+To show further information during the minimization process, one can supply [callbacks](@ref Callbacks) to [`solve`](@ref).
+For example, the following prints the iteration count and residue ``\Vert\Delta\rho\Vert_\infty`` and an interactive plot of the density profile is shown:
 
 ```julia
 callbacks = [PrintInfoCallback(), PlotCallback()]

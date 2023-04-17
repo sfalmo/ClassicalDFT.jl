@@ -1,5 +1,7 @@
 using Documenter, ClassicalDFT
 
+ENV["GKSwstype"] = "100"  # To avoid warnings due to Plots backend
+
 makedocs(
     modules=[ClassicalDFT],
     sitename="ClassicalDFT.jl",

@@ -40,7 +40,7 @@ function c₁_func(functional::AbstractFMTFunctional)
     ∂ϕ_∂n⃗ = deepcopy(n⃗)
     invalidtozero = x -> all(isfinite, x) ? x : zero(x)
     epssafe = eps(100.0)
-    result = zero(functional.geom)
+    result = zero(coordinates(functional.geom))
     function (ρ::Array, β::Number)
         result .= 0
         weighted_densities!(n, n⃗, weights, conv, ρ)
