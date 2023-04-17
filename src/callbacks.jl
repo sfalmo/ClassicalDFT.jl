@@ -54,14 +54,16 @@ function (callback::PrintInfoCallback)(args::CallbackArgs)
 end
 
 """
-    PlotCallback(layout::Plotly.Layout=Plotly.Layout())
+    PlotCallback(layout::Plotly.Layout=Plotly.Layout(); every::Int=1)
 
 Show an interactive plot of the density profile.
+`every` sets the interval in terms of the iteration count to update the plot.
 """
 struct PlotCallback <: AbstractCallback
     layout
     p
-    function PlotCallback(layout::Layout=Layout())
+    every::Int
+    function PlotCallback(layout::Layout=Layout(); every::Int=1)
         p = plot(layout)
         new(layout, p)
     end

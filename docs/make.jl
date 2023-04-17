@@ -9,6 +9,7 @@ makedocs(
     pages=[
         "Home" => "index.md",
         "Guide" => "guide.md",
+        "Examples" => "examples.md",
         "Library" => [
             "Public" => "public.md",
             "Internal" => "internal.md",

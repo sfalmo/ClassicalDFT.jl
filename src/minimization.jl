@@ -34,14 +34,15 @@ See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 function solve(functional::AbstractFunctional, Vext::Array, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     ρ = ρ_init(functional)
     Δρ = zero(ρ)
-    valid = .!bcmask(functional.geom)
+    valid = .!boundarymask(functional.geom)
+    ρ[Vext.==Inf] .= 0
     c₁ = c₁_func(functional)
     for callback in callbacks
         init(callback)
     end
     for i in 1:maxiter
         Δρ .= update!(ρ, solver, c₁, Vext, μ, β)
-        applybc!(ρ, functional.geom)
+        applyboundary!(ρ, functional.geom)
         clamp!(ρ, 0.0, Inf)
         Δρabsmax = maximum(abs.(Δρ[valid]))
         callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, Δρabsmax, i)
@@ -64,7 +65,7 @@ One iteration step has the form
 
 ``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{new}``
 
-where ``\\rho_\\mathrm{new}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho_i``.
+where ``\\rho_\\mathrm{new}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho``.
 """
 struct PicardIterationSolver <: AbstractSolver
     α

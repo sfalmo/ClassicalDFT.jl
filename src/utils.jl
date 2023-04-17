@@ -87,7 +87,7 @@ end
 
 Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
 Elements of `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
-When integrating out the latter over ``\\Omega``, two contributions arise, which are defined to be the components of the `SVector`.
+When integrating out vectorial functions of the latter form over ``\\Omega``, two contributions arise, which are defined to be the components of the `SVector`.
 `kwargs` are forwarded to the one-dimensional convolution method.
 
 See also [`SphericalGeometry`](@ref), [`conv1d`](@ref).
@@ -100,14 +100,18 @@ function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::
 end
 
 function convradial(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+    result = [similar(g⃗[1]) for _ in g⃗]
     dr = rs[2] - rs[1]
     rf = rs .* f
-    result = (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs
-    result[rs.==0.0] .= 0
-    copy(reinterpret(SVector{1,eltype(g⃗[1])}, result))
+    setindex!.(result, (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs, 1)
+    setindex!.(result, 0, 2)
+    result[rs.==0.0] .= [zero(g⃗[1])]
+    result
 end
 
-convradial(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...) = reinterpret(eltype(f⃗[1]), convradial(getindex.(f⃗, 1), g⃗, rs; kwargs...))
+function convradial(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+    getindex.(convradial(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
+end
 
 
 # Experimental, currently not used
