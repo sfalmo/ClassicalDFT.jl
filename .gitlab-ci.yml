@@ -16,7 +16,7 @@ pages:
   before_script:
     - *init_ssh
   script:
-    - julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd()); Pkg.instantiate();'
+    - julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate();'
     - julia --project=docs/ docs/make.jl
     - test "$CI_COMMIT_BRANCH" = "master" && rsync -r --delete docs/build/ "$SSH_SERVER":"$SSH_DIRECTORY"/docs/
   artifacts:
