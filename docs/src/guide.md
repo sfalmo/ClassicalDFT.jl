@@ -29,7 +29,7 @@ c_1[\rho](\vec{r}) = - \beta \frac{\delta F_\mathrm{exc}[\rho]}{\delta \rho(\vec
 which follows from the excess Helmholtz free energy functional ``F_\mathrm{exc}[\rho]`` upon functional differentiation.
 Therefore, ``c_1[\rho]`` is itself a functional of the density profile.
 
-For practically all types of interacting particles, ``c_1[\rho]`` (or equivalently for the generating functional ``F_\mathrm{exc}[\rho]``) must be approximated in order to solve the DFT Euler-Lagrange equation.
+For practically all types of interacting particles, approximations of ``c_1[\rho]`` (or equivalently of the generating functional ``F_\mathrm{exc}[\rho]``) must be found in order to solve the DFT Euler-Lagrange equation.
 A well-studied particle model is the hard-sphere fluid, for which highly accurate approximations of ``F_\mathrm{exc}[\rho]`` can be constructed.[^3]
 
 [^3]: R. Roth, [J. Phys. Condens. Matter 22, 063102 (2010)](https://doi.org/10.1088/0953-8984/22/6/063102).

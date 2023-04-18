@@ -38,10 +38,10 @@ Custom keyword arguments can be passed by providing a `NamedTuple` that contains
 # Examples
 ```julia
 # Pass only the type of the functional to use default keyword arguments
-functional = CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
+CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
 
 # Pass a NamedTuple to provide custom keyword arguments
-functional = CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
+CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
 ```
 """
 struct CompositeFunctional <: AbstractFunctional
