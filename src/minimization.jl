@@ -8,14 +8,13 @@ function Vext_init(Vext::Array, geom::AbstractGeometry)
     Vext
 end
 
-function Vext_init(Vext::Function, geom::AbstractGeometry)
-    Vext.(coordinates(geom))
-end
+Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 
 """
     update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
 
-One iteration step which updates the density profile `ρ` according to the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
+Update the density profile `ρ` according to the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
+
 Returns the difference ``\\Delta\\rho`` of left and right hand side of the DFT Euler-Lagrange equation to evaluate convergence.
 
 See also [`solve`](@ref).
@@ -75,6 +74,7 @@ end
     PicardIterationSolver(; α=0.05)
 
 Construct a solver that uses Picard iteration with mixing parameter `α`.
+
 One iteration step has the form
 
 ``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{new}``

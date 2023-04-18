@@ -26,26 +26,43 @@ Return the direct correlation function ``c_1[\\rho]`` for a given `functional`.
 c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
 
 """
-    CompositeFunctional(functionals::AbstractFunctional...)
+    CompositeFunctional(geom::AbstractGeometry, functionals...)
 
-Construct a functional that is a sum of other functionals.
+Construct a functional that is a sum of other `functionals` in the geometry `geom`.
+
 A popular example is the hard-sphere + mean-field functional ``F_\\mathrm{exc}[\\rho] = F_\\mathrm{exc}^\\mathrm{HS}[\\rho] + F_\\mathrm{exc}^\\mathrm{MF}[\\rho]``.
+
+The elements of `functionals` can be `Type{<:AbstractFunctional}`; in this case the respective functional is constructed with its default keyword arguments.
+Custom keyword arguments can be passed by providing a `NamedTuple` that contains the `Type` of the functional as the first element and suitable keyword arguments in the remaining entries.
+
+# Examples
+```julia
+# Pass only the type of the functional to use default keyword arguments
+functional = CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
+
+# Pass a NamedTuple to provide custom keyword arguments
+functional = CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
+```
 """
 struct CompositeFunctional <: AbstractFunctional
     geom::AbstractGeometry
-    functionals::Tuple{<:AbstractFunctional}
-    function CompositeFunctional(functionals::AbstractFunctional...)
-        geom = functionals[1].geom
+    functionals::Vector{<:AbstractFunctional}
+    function CompositeFunctional(geom::AbstractGeometry, functionals...)
+        functionals = [typeof(f) <: NamedTuple ? f : (f,) for f in functionals]
         for f in functionals
-            @assert f.geom == geom "Constituents of CompositeFunctional must have same geometry"
+            @assert f[1] <: AbstractFunctional
         end
-        new(geom, functionals)
+        # Construct functionals, this might change geom as padding is applied
+        [f(geom; kwargs...) for (f, kwargs...) in functionals]
+        # Reconstruct the functionals with the padded geometry
+        funcs = [f(geom; kwargs...) for (f, kwargs...) in functionals]
+        new(geom, funcs)
     end
 end
 
 function Fexc_func(functional::CompositeFunctional)
     Fexcs = []
-    for f in functional
+    for f in functional.functionals
         push!(Fexcs, Fexc_func(f))
     end
     function (ρ::Array, β::Number)
@@ -59,7 +76,7 @@ end
 
 function c₁_func(functional::CompositeFunctional)
     c₁s = []
-    for f in functional
+    for f in functional.functionals
         push!(c₁s, c₁_func(f))
     end
     result = zero(coordinates(functional.geom))

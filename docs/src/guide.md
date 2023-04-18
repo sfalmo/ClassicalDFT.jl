@@ -29,8 +29,8 @@ c_1[\rho](\vec{r}) = - \beta \frac{\delta F_\mathrm{exc}[\rho]}{\delta \rho(\vec
 which follows from the excess Helmholtz free energy functional ``F_\mathrm{exc}[\rho]`` upon functional differentiation.
 Therefore, ``c_1[\rho]`` is itself a functional of the density profile.
 
-Usually an approximation for ``c_1[\rho]`` (or equivalently for the generating functional ``F_\mathrm{exc}[\rho]``) must be found to solve the DFT Euler-Lagrange equation for systems of a certain type of interacting particles.
-A well-studied particle model is the hard-sphere fluid, for which highly accurate approximations for ``F_\mathrm{exc}[\rho]`` can be found.[^3]
+For practically all types of interacting particles, ``c_1[\rho]`` (or equivalently for the generating functional ``F_\mathrm{exc}[\rho]``) must be approximated in order to solve the DFT Euler-Lagrange equation.
+A well-studied particle model is the hard-sphere fluid, for which highly accurate approximations of ``F_\mathrm{exc}[\rho]`` can be constructed.[^3]
 
 [^3]: R. Roth, [J. Phys. Condens. Matter 22, 063102 (2010)](https://doi.org/10.1088/0953-8984/22/6/063102).
 
@@ -38,13 +38,13 @@ A well-studied particle model is the hard-sphere fluid, for which highly accurat
 
 The main utility of ClassicalDFT is the [`solve`](@ref) function, which attempts to find the density profile that solves the DFT Euler-Lagrange equation.
 
-For this, one has to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential `Vext`, chemical potential `μ`, inverse temperature `β`).
+For this, one has to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential, chemical potential, inverse temperature).
 
-In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and choose implicit hard walls at the borders via `boundary=:walls`.
-The physical system is chosen to consist of a hard sphere fluid described by the [`RosenfeldFMTFunctional`](@ref), and `Vext` within the box is set to zero.
+In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate, and choose implicit hard walls at the borders with `boundary=:walls`.
+To describe a confined hard sphere fluid, a [`RosenfeldFMTFunctional`](@ref) is constructed in this geometry, `Vext` within the box is set to zero, and typical values for the chemical potential `μ` and inverse temperature `β` are chosen.
 
 ```julia
-L, dz = 10, 1//10
+L, dz = 10, 1//100
 geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFMTFunctional(geom)
 Vext(z) = 0

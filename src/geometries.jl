@@ -22,14 +22,14 @@ conv_func(geom::AbstractGeometry) = error("To be implemented by concrete geometr
 """
     ensurepadding!(geom::AbstractGeometry, pad::Number)
 
-Apply the padding `pad` at the boundaries of the geometry `geom`.
+Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
 """
 ensurepadding!(geom::AbstractGeometry, pad::Number) = nothing
 
 """
     boundarymask(geom::AbstractGeometry)
 
-Return bool array with `true` in regions that are controlled by the boundary conditions.
+Return bool array which is `true` in regions that are controlled by the boundary conditions.
 """
 boundarymask(geom::AbstractGeometry) = falses(size(coordinates(geom)))
 
@@ -51,8 +51,8 @@ plot_profile(geom::AbstractGeometry, a::Array) = scatter(x=coordinates(geom), y=
     PlanarGeometry(L::Number, dz::Rational; boundary=:periodic, fftconv=true)
 
 Construct a planar coordinate system with length `L` and discretization `dz` with boundary conditions `boundary` (one of `:periodic`, `:walls`).
-`fftconv` determines if convolutions are evaluated in Fourier space.
 
+`fftconv` determines if convolutions are evaluated in Fourier space.
 All quantities are assumed to depend only on the direction ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
 """
 struct PlanarGeometry <: AbstractGeometry
@@ -106,8 +106,8 @@ end
     SphericalGeometry(R::Number, dr::Rational, Rsolute::Number=1; boundary=:walls, fftconv=true)
 
 Construct a spherical coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
-`fftconv` determines if convolutions are evaluated in Fourier space.
 
+`fftconv` determines if convolutions are evaluated in Fourier space.
 All quantities are assumed to depend only on the radial distance ``r`` and to be integrated out over the solid angle ``\\Omega``.
 """
 struct SphericalGeometry <: AbstractGeometry

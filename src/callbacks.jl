@@ -22,6 +22,7 @@ end
     PrintInfoCallback(quantities::Vector{Symbol}=[:iteration, :Δρ]; every::Int=10)
 
 Print various `quantities` during minimization.
+
 Possible symbols are `:iteration`, `:Δρ`, `:Ω`.
 `every` sets the interval in terms of the iteration count to print output.
 """
@@ -58,6 +59,7 @@ end
     PlotCallback(layout::Plotly.Layout=Plotly.Layout(); every::Int=1)
 
 Show an interactive plot of the density profile.
+
 `every` sets the interval in terms of the iteration count to update the plot.
 """
 struct PlotCallback <: AbstractCallback

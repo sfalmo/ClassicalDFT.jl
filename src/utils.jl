@@ -23,7 +23,9 @@ end
 """
     conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
 
-Evaluate a one-dimensional convolution directly in real space. `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+Evaluate a one-dimensional convolution via explicit integration in real space.
+
+`f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
 function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
     result = zero(f)
@@ -36,7 +38,9 @@ end
 """
     conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
 
-Evaluate a one-dimensional convolution via the convolution theorem in Fourier space. `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
+
+`f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 Plans for the real FFT and iFFT can be provided in `rfftP` and `irfftP` for performance, otherwise they are evaluated on-the-fly.
 """
 function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
@@ -55,6 +59,7 @@ end
     conv1d(f::Vector, g::Vector, dx::Number=1; fft::Bool=true, fftkwargs...)
 
 Wrapper for evaluating one-dimensional convolutions in real or Fourier space (depending on the value of `fft`).
+
 Elements of `f` and `g` can be scalar or `SVector`s.
 `fftkwargs` are forwarded to the Fourier convolution method.
 
@@ -86,6 +91,7 @@ end
     convradial(f::Vector, g::Vector, rs::Vector{<:Real}=1; kwargs...)
 
 Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
+
 Elements of `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
 When integrating out vectorial functions of the latter form over ``\\Omega``, two contributions arise, which are defined to be the components of the `SVector`.
 `kwargs` are forwarded to the one-dimensional convolution method.
