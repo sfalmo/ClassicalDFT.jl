@@ -53,7 +53,8 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
     for callback in callbacks
         init(callback)
     end
-    for i in 1:maxiter
+    i = 0
+    while true
         Δρ .= update!(ρ, solver, c₁, Vext, μ, β)
         applyboundary!(ρ, functional.geom)
         clamp!(ρ, 0.0, Inf)
@@ -63,7 +64,16 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
             callback(callbackArgs)
         end
         if Δρabsmax < tol
-            println("Solver converged ($(i) iterations, |Δρ| = $(Δρabsmax))")
+            print("Solver ")
+            printstyled("converged", color=:green)
+            println(" after $(i) iterations (|Δρ| = $(Δρabsmax))")
+            break
+        end
+        i += 1
+        if i == maxiter
+            print("Solver ")
+            printstyled("did not converge", color=:red)
+            println(" after $(i) iterations (|Δρ| = $(Δρabsmax) > $(tol))")
             break
         end
     end
