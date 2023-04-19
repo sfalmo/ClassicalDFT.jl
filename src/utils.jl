@@ -13,7 +13,7 @@ function heaviside(x, x0=0.5)
     return 0.0
 end
 
-function epstozero!(a, epsval=eps(maximum([maximum(a), abs(minimum(a))])))
+function epstozero!(a, epsval=eps(10*maximum([maximum(a), abs(minimum(a))])))
     replace!(x -> abs(x) < epsval ? 0 : x, a)
 end
 
