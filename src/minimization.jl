@@ -11,15 +11,14 @@ end
 Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 
 """
-    update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
+    update!(ρ::Array, ρEL, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
 
 Update the density profile `ρ` according to the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
-
-Returns the difference ``\\Delta\\rho`` of left and right hand side of the DFT Euler-Lagrange equation to evaluate convergence.
+`ρEL` will contain the right hand side of the DFT Euler-Lagrange equation evaluated with the initial `ρ` in order to judge convergence.
 
 See also [`solve`](@ref).
 """
-update!(ρ::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number) = error("To be implemented by concrete solver")
+update!(ρ::Array, ρEL::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number) = error("To be implemented by concrete solver")
 
 """
     solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; <keyword arguments>)
@@ -48,17 +47,22 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
     Vext = Vext_init(Vext, functional.geom)
     ρ[Vext.==Inf] .= 0
     c₁ = c₁_func(functional)
+    ρEL = zero(ρ)
     Δρ = zero(ρ)
     valid = .!boundarymask(functional.geom)
+    println("Starting iteration")
+    i = 0
     for callback in callbacks
         init(callback)
     end
-    i = 0
     while true
-        Δρ .= update!(ρ, solver, c₁, Vext, μ, β)
+        ρEL .= c₁(ρ, β)
+        ρEL .= exp.(-β .* (Vext .- μ) .+ ρEL)
+        update!(ρ, ρEL, solver)
+        Δρ .= ρ .- ρEL
         applyboundary!(ρ, functional.geom)
         clamp!(ρ, 0.0, Inf)
-        Δρabsmax = maximum(abs.(Δρ[valid]))
+        Δρabsmax = norm(Δρ[valid], Inf)
         callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, Δρabsmax, i)
         for callback in callbacks
             callback(callbackArgs)
@@ -87,9 +91,9 @@ Construct a solver that uses Picard iteration with mixing parameter `α`.
 
 One iteration step has the form
 
-``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{new}``
+``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}``
 
-where ``\\rho_\\mathrm{new}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho``.
+where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho``.
 """
 struct PicardIterationSolver <: AbstractSolver
     α
@@ -98,8 +102,6 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function update!(ρ::Array, solver::PicardIterationSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
-    ρnew = exp.(-β .* (Vext .- μ) .+ c₁(ρ, β))
-    ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρnew
-    ρnew .- ρ
+function update!(ρ::Array, ρEL::Array, solver::PicardIterationSolver)
+    ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρEL
 end

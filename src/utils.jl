@@ -1,3 +1,4 @@
+using LinearAlgebra
 using FFTW
 using StaticArrays
 
@@ -13,7 +14,7 @@ function heaviside(x, x0=0.5)
     return 0.0
 end
 
-function epstozero!(a, epsval=eps(10*maximum([maximum(a), abs(minimum(a))])))
+function epstozero!(a, epsval=eps(10 * norm(a, Inf)))
     replace!(x -> abs(x) < epsval ? 0 : x, a)
 end
 
@@ -32,24 +33,47 @@ function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, d
     dx * result
 end
 
+struct Convplan
+    rfftP::FFTW.Plan
+    fftbuffer1::Vector{<:Complex}
+    fftbuffer2::Vector{<:Complex}
+    resultbuffer::Vector{<:AbstractFloat}
+end
+
 """
-    conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
+    plan_conv1d_fft(f::Vector{<:AbstractFloat})
+
+Plan a one-dimensional FFT convolution, i.e. plan the real FFT and preallocate buffers.
+
+See also [`conv1d_fft`](@ref).
+"""
+function plan_conv1d_fft(f::Vector{<:AbstractFloat})
+    rfftP = plan_rfft(f)
+    fftbuffer = Vector{typeof(complex(f[1]))}(undef, div(length(f), 2) + 1)
+    resultbuffer = similar(f)
+    Convplan(rfftP, similar(fftbuffer), similar(fftbuffer), resultbuffer)
+end
+
+"""
+    conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; convplan=nothing)
 
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
 `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
-Plans for the real FFT and iFFT can be provided in `rfftP` and `irfftP` for performance, otherwise they are evaluated on-the-fly.
+A `convplan` can be provided for performance to plan the real FFT and preallocate buffers.
+
+See also [`plan_conf1d_fft`](@ref).
 """
-function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; rfftP=nothing, irfftP=nothing)
-    if isnothing(rfftP)
-        rfftP = plan_rfft(f)
+function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; convplan=nothing)
+    if isnothing(convplan)
+        convplan = plan_conv1d_fft(f)
     end
-    fftresult = (rfftP * f) .* (rfftP * g)
-    if isnothing(irfftP)
-        irfftP = plan_irfft(fftresult, length(f))
-    end
-    result = dx .* (irfftP * fftresult)
-    epstozero!(result)
+    mul!(convplan.fftbuffer1, convplan.rfftP, f)
+    mul!(convplan.fftbuffer2, convplan.rfftP, g)
+    convplan.fftbuffer1 .*= convplan.fftbuffer2
+    ldiv!(convplan.resultbuffer, convplan.rfftP, convplan.fftbuffer1)
+    convplan.resultbuffer .*= dx
+    epstozero!(convplan.resultbuffer)
 end
 
 """
@@ -97,8 +121,13 @@ See also [`SphericalGeometry`](@ref), [`conv1d`](@ref).
 """
 function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    result = conv1d(rs .* f, g, dr; kwargs...) ./ rs
-    result[rs.==0.0] .= 0
+    result = rs .* f
+    result .= conv1d(result, g, dr; kwargs...) ./ rs
+    for i in keys(rs)
+        if rs[i] == 0.0
+            result[i] = 0
+        end
+    end
     result
 end
 

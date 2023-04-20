@@ -63,8 +63,8 @@ struct PlanarGeometry <: AbstractGeometry
     fftconv::Bool
     function PlanarGeometry(L::Number, dz::Rational; boundary=:periodic, fftconv=true)
         @assert boundary ∈ [:periodic, :walls]
-        zs = float(collect(0:dz:L))
-        @assert 1 ∈ zs && L ∈ zs "dz must comply with the unit length and L"
+        zs = float(collect(dz//2:dz:L-dz//2))
+        @assert isinteger(1//dz) && isinteger(L//dz) "dz must comply with the unit length and L"
         new(L, zs, dz, boundary, fftconv)
     end
 end
@@ -77,9 +77,9 @@ end
 
 function conv_func(geom::PlanarGeometry)
     zs = copy(geom.zs)
-    rfftP = geom.fftconv ? plan_rfft(zs) : nothing
-    irfftP = geom.fftconv ? plan_irfft(rfft(zs), length(zs)) : nothing
-    (f, g) -> conv1d(f, g, geom.dz; fft=geom.fftconv, rfftP, irfftP)
+    fft = geom.fftconv
+    convplan = fft ? plan_conv1d_fft(zs) : nothing
+    (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
 end
 
 function ensurepadding!(geom::PlanarGeometry, pad::Number)
@@ -88,9 +88,9 @@ function ensurepadding!(geom::PlanarGeometry, pad::Number)
     end
     dz = geom.dz
     empty!(geom.zs)
-    push!(geom.zs, 0:dz:geom.L...)
-    pushfirst!(geom.zs, -pad:dz:-dz...)
-    push!(geom.zs, ((dz:dz:pad) .+ geom.L)...)
+    push!(geom.zs, (dz//2:dz:geom.L-dz//2)...)
+    pushfirst!(geom.zs, (-pad+dz//2:dz:-dz//2)...)
+    push!(geom.zs, ((dz//2:dz:pad-dz//2) .+ geom.L)...)
 end
 
 boundarymask(geom::PlanarGeometry) = geom.zs .< 0 .|| geom.zs .> geom.L
@@ -136,9 +136,9 @@ end
 
 function conv_func(geom::SphericalGeometry)
     rs = copy(geom.rs)
-    rfftP = geom.fftconv ? plan_rfft(rs) : nothing
-    irfftP = geom.fftconv ? plan_irfft(rfft(rs), length(rs)) : nothing
-    (f, g) -> convradial(f, g, rs; fft=geom.fftconv, rfftP, irfftP)
+    fft = geom.fftconv
+    convplan = fft ? plan_conv1d_fft(rs) : nothing
+    (f, g) -> convradial(f, g, rs; fft, convplan)
 end
 
 function ensurepadding!(geom::SphericalGeometry, pad::Number)
