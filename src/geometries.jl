@@ -34,11 +34,11 @@ Return bool array which is `true` in regions that are controlled by the boundary
 boundarymask(geom::AbstractGeometry) = falses(size(coordinates(geom)))
 
 """
-    applyboundary!(a::Array, geom::AbstractGeometry)
+    applyboundary!(a::Array, geom::AbstractGeometry, mask=boundarymask(geom))
 
 Apply boundary conditions of geometry `geom` to `a`.
 """
-applyboundary!(a::Array, geom::AbstractGeometry) = a
+applyboundary!(a::Array, geom::AbstractGeometry, mask=boundarymask(geom)) = a
 
 """
     plot_profile(geom::AbstractGeometry, a::Array)
@@ -95,9 +95,9 @@ end
 
 boundarymask(geom::PlanarGeometry) = geom.zs .< 0 .|| geom.zs .> geom.L
 
-function applyboundary!(a::Vector, geom::PlanarGeometry)
+function applyboundary!(a::Vector, geom::PlanarGeometry, mask=boundarymask(geom))
     if geom.boundary == :walls
-        a[boundarymask(geom)] .= [zero(a[1])]
+        a[mask] .= [zero(a[1])]
     end
     a
 end
@@ -154,7 +154,7 @@ end
 
 boundarymask(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.Rsolute + geom.R
 
-function applyboundary!(a::Vector, geom::SphericalGeometry)
-    a[boundarymask(geom)] .= [zero(a[1])]
+function applyboundary!(a::Vector, geom::SphericalGeometry, mask=boundarymask(geom))
+    a[mask] .= [zero(a[1])]
     a
 end

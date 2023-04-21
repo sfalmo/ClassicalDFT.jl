@@ -11,14 +11,13 @@ end
 Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 
 """
-    update!(ρ::Array, ρEL, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number)
+    update!(ρ::Array, solver::AbstractSolver, ρEL::Array)
 
-Update the density profile `ρ` according to the solve method `solver` with given direct correlation function `c₁`, external potential `Vext`, chemical potential `μ` and inverse temperature `β`.
-`ρEL` will contain the right hand side of the DFT Euler-Lagrange equation evaluated with the initial `ρ` in order to judge convergence.
+Update the density profile `ρ` according to the solve method `solver` with given right hand side `ρEL` of the DFT Euler-Lagrange equation.
 
 See also [`solve`](@ref).
 """
-update!(ρ::Array, ρEL::Array, solver::AbstractSolver, c₁::Function, Vext::Array, μ::Number, β::Number) = error("To be implemented by concrete solver")
+update!(ρ::Array, solver::AbstractSolver, ρEL::Array) = error("To be implemented by concrete solver")
 
 """
     solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; <keyword arguments>)
@@ -49,7 +48,7 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
     c₁ = c₁_func(functional)
     ρEL = zero(ρ)
     Δρ = zero(ρ)
-    valid = .!boundarymask(functional.geom)
+    notvalid = boundarymask(functional.geom)
     println("Starting iteration")
     i = 0
     for callback in callbacks
@@ -58,11 +57,12 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
     while true
         ρEL .= c₁(ρ, β)
         ρEL .= exp.(-β .* (Vext .- μ) .+ ρEL)
-        update!(ρ, ρEL, solver)
+        update!(ρ, solver, ρEL)
         Δρ .= ρ .- ρEL
-        applyboundary!(ρ, functional.geom)
+        Δρ[notvalid] .= 0
+        applyboundary!(ρ, functional.geom, notvalid)
         clamp!(ρ, 0.0, Inf)
-        Δρabsmax = norm(Δρ[valid], Inf)
+        Δρabsmax = norm(Δρ, Inf)
         callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, Δρabsmax, i)
         for callback in callbacks
             callback(callbackArgs)
@@ -102,6 +102,6 @@ struct PicardIterationSolver <: AbstractSolver
     end
 end
 
-function update!(ρ::Array, ρEL::Array, solver::PicardIterationSolver)
+function update!(ρ::Array, solver::PicardIterationSolver, ρEL::Array)
     ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρEL
 end

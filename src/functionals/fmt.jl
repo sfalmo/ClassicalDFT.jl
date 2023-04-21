@@ -47,13 +47,13 @@ function c₁_func(functional::AbstractFMTFunctional)
         dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional, n, n⃗)
         for a in keys(∂ϕ_∂n)
             replace!(invalidtozero, ∂ϕ_∂n[a])
-            result .+= conv(∂ϕ_∂n[a], δn_δρ[a])
+            result .-= conv(∂ϕ_∂n[a], δn_δρ[a])
         end
         for a in keys(∂ϕ_∂n⃗)
             replace!(invalidtozero, ∂ϕ_∂n⃗[a])
-            result .+= conv(∂ϕ_∂n⃗[a], δn⃗_δρ[a])
+            result .-= conv(∂ϕ_∂n⃗[a], δn⃗_δρ[a])
         end
-        -result
+        result
     end
 end
 

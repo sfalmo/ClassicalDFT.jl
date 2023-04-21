@@ -19,18 +19,18 @@ function epstozero!(a, epsval=eps(10 * norm(a, Inf)))
 end
 
 """
-    conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
+    conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Number=1)
 
 Evaluate a one-dimensional convolution via explicit integration in real space.
 
 `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
-function conv1d_direct(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1)
-    result = zero(f)
+function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Number=1; _...)
+    result = similar(f)
     for i in 1:length(f)
-        result[i] = sum(f .* circshift(g, i - 1))
+        result[i] = reduce(+, f .* circshift(g, i - 1))
     end
-    dx * result
+    dx .* result
 end
 
 struct Convplan
@@ -41,13 +41,13 @@ struct Convplan
 end
 
 """
-    plan_conv1d_fft(f::Vector{<:AbstractFloat})
+    plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
 
 Plan a one-dimensional FFT convolution, i.e. plan the real FFT and preallocate buffers.
 
 See also [`conv1d_fft`](@ref).
 """
-function plan_conv1d_fft(f::Vector{<:AbstractFloat})
+function plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
     rfftP = plan_rfft(f)
     fftbuffer = Vector{typeof(complex(f[1]))}(undef, div(length(f), 2) + 1)
     resultbuffer = similar(f)
@@ -55,19 +55,16 @@ function plan_conv1d_fft(f::Vector{<:AbstractFloat})
 end
 
 """
-    conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; convplan=nothing)
+    conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Number=1; convplan=plan_conv1d_fft(f))
 
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
 `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 A `convplan` can be provided for performance to plan the real FFT and preallocate buffers.
 
-See also [`plan_conf1d_fft`](@ref).
+See also [`plan_conv1d_fft`](@ref).
 """
-function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; convplan=nothing)
-    if isnothing(convplan)
-        convplan = plan_conv1d_fft(f)
-    end
+function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Number=1; convplan=plan_conv1d_fft(f))
     mul!(convplan.fftbuffer1, convplan.rfftP, f)
     mul!(convplan.fftbuffer2, convplan.rfftP, g)
     convplan.fftbuffer1 .*= convplan.fftbuffer2
@@ -77,39 +74,33 @@ function conv1d_fft(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::
 end
 
 """
-    conv1d(f::Vector, g::Vector, dx::Number=1; fft::Bool=true, fftkwargs...)
+    conv1d(f::Vector, g::Vector, dx::Number=1; fft::Bool=true, kwargs...)
 
 Wrapper for evaluating one-dimensional convolutions in real or Fourier space (depending on the value of `fft`).
 
 Elements of `f` and `g` can be scalar or `SVector`s.
-`fftkwargs` are forwarded to the Fourier convolution method.
+`kwargs` are forwarded to the low-level convolution methods.
 
 See also [`conv1d_direct`](@ref), [`conv1d_fft`](@ref).
 """
-function conv1d(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, dx::Number=1; fft::Bool=true, fftkwargs...)
-    fft ? conv1d_fft(f, g, dx; fftkwargs...) : conv1d_direct(f, g, dx)
+function conv1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Number=1; fft::Bool=true, kwargs...)
+    fft ? conv1d_fft(f, g, dx; kwargs...) : conv1d_direct(f, g, dx; kwargs...)
 end
 
+# The "vectorial" quantities only have one entry, so they can be reinterpreted as vectors of scalars
+
 function conv1d(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, dx::Number=1; kwargs...)
-    result = [similar(g⃗[1]) for _ in g⃗]
-    for i in keys(g⃗[1])
-        setindex!.(result, conv1d(f, getindex.(g⃗, i), dx; kwargs...), i)
-    end
-    result
+    reinterpret(eltype(g⃗), conv1d(f, reinterpret(eltype(g⃗[1]), g⃗), dx; kwargs...))
 end
 
 conv1d(f⃗::Vector{<:SVector}, g::Vector{<:AbstractFloat}, dx::Number=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
 
 function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Number=1; kwargs...)
-    result = zeros(eltype(f⃗[1]), size(f⃗))
-    for i in keys(f⃗[1])
-        result .+= conv1d(getindex.(f⃗, i), getindex.(g⃗, i), dx; kwargs...)
-    end
-    result
+    conv1d(reinterpret(eltype(f⃗[1]), f⃗), reinterpret(eltype(g⃗[1]), g⃗), dx; kwargs...)
 end
 
 """
-    convradial(f::Vector, g::Vector, rs::Vector{<:Real}=1; kwargs...)
+    convradial(f::Vector, g::Vector, rs::Vector; kwargs...)
 
 Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
 
@@ -137,7 +128,11 @@ function convradial(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vec
     rf = rs .* f
     setindex!.(result, (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs, 1)
     setindex!.(result, 0, 2)
-    result[rs.==0.0] .= [zero(g⃗[1])]
+    for i in keys(rs)
+        if rs[i] == 0.0
+            result[i] .= 0
+        end
+    end
     result
 end
 
