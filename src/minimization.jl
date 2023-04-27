@@ -1,3 +1,16 @@
+"""
+    NotConvergedException(iterations, Δρabsmax)
+
+The solver did not converge after `iterations` with a remaining residue of `Δρabsmax`.
+
+See also [`solve`](@ref).
+"""
+struct NotConvergedException <: Exception
+    iterations::Number
+    Δρabsmax::Number
+    ρ::Vector
+end
+
 function ρ_init(geom; ρb=0.5)
     ρ = zero(coordinates(geom))
     fill!(ρ, ρb)
@@ -32,6 +45,8 @@ The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the gi
 !!! note
     `Vext` can be given as a discretized array or as a function.
     In both cases, compatibility with the geometry of the functional must be ensured.
+
+Throws a [`NotConvergedException`](@ref) if convergence could not be achieved.
 
 # Arguments
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
@@ -74,11 +89,11 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
             break
         end
         i += 1
-        if i == maxiter
+        if !isfinite(Δρabsmax) || i >= maxiter
             print("Solver ")
             printstyled("did not converge", color=:red)
             println(" after $(i) iterations (|Δρ| = $(Δρabsmax) > $(tol))")
-            break
+            throw(NotConvergedException(i, Δρabsmax, ρ))
         end
     end
     ρ

@@ -15,7 +15,7 @@ function Fexc_func(functional::AbstractMeanFieldFunctional)
     integrate = integrate_func(functional.geom)
     conv = conv_func(functional.geom)
     ϕ = functional.ϕ
-    function (ρ::Array, β::Number)
+    function Fexc(ρ::Array, β::Number)
         0.5 * integrate(ρ .* conv(ρ, ϕ))
     end
 end
@@ -23,7 +23,7 @@ end
 function c₁_func(functional::AbstractMeanFieldFunctional)
     conv = conv_func(functional.geom)
     ϕ = functional.ϕ
-    function (ρ::Array, β::Number)
+    function c₁(ρ::Array, β::Number)
         -β .* conv(ρ, ϕ)
     end
 end

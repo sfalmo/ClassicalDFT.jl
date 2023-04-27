@@ -6,7 +6,7 @@ Return the grand potential ``\\Omega[\\rho]`` for a given `functional`.
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
-    function (ρ::Array, Vext::Array, μ::Number, β::Number)
+    function Ω(ρ::Array, Vext::Array, μ::Number, β::Number=1)
         Fexc(ρ, β) .+ integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[ρ.!=0]) ./ β
     end
 end
@@ -65,7 +65,7 @@ function Fexc_func(functional::CompositeFunctional)
     for f in functional.functionals
         push!(Fexcs, Fexc_func(f))
     end
-    function (ρ::Array, β::Number)
+    function Fexc(ρ::Array, β::Number)
         result = 0
         for Fexc in Fexcs
             result += Fexc(ρ, β)
@@ -80,7 +80,7 @@ function c₁_func(functional::CompositeFunctional)
         push!(c₁s, c₁_func(f))
     end
     result = zero(coordinates(functional.geom))
-    function (ρ::Array, β::Number)
+    function c₁(ρ::Array, β::Number)
         result .= 0
         for c₁ in c₁s
             result .+= c₁(ρ, β)

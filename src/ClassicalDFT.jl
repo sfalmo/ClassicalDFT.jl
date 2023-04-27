@@ -14,6 +14,7 @@ export CompositeFunctional,
     LennardJonesMeanFieldFunctional
 export SleepCallback, PrintInfoCallback, PlotCallback
 export PicardIterationSolver,
+    NotConvergedException,
     solve
 
 end # module ClassicalDFT
