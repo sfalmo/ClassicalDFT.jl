@@ -1,12 +1,12 @@
 """
-    NotConvergedException(iterations, Δρabsmax)
+    NotConvergedException(iterations, Δρabsmax, ρ)
 
-The solver did not converge after `iterations` with a remaining residue of `Δρabsmax`.
+The solver did not converge after `iterations` with a remaining residue of `Δρabsmax` and density profile `ρ`.
 
 See also [`solve`](@ref).
 """
 struct NotConvergedException <: Exception
-    iterations::Number
+    iterations::Integer
     Δρabsmax::Number
     ρ::Vector
 end
@@ -26,11 +26,11 @@ Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 """
     update!(ρ::Array, solver::AbstractSolver, ρEL::Array)
 
-Update the density profile `ρ` according to the solve method `solver` with given right hand side `ρEL` of the DFT Euler-Lagrange equation.
+Update the density profile `ρ` according to the solve method `solver` with given difference `Δρ` of right and left hand side of the DFT Euler-Lagrange equation.
 
 See also [`solve`](@ref).
 """
-update!(ρ::Array, solver::AbstractSolver, ρEL::Array) = error("To be implemented by concrete solver")
+update!(ρ::Array, solver::AbstractSolver, Δρ::Array) = error("To be implemented by concrete solver")
 
 """
     solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; <keyword arguments>)
@@ -59,22 +59,22 @@ See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     ρ = ρ_init(functional.geom)
     Vext = Vext_init(Vext, functional.geom)
+    notvalid = boundarymask(functional.geom)
+    applyboundary!(ρ, functional.geom, notvalid)
     ρ[Vext.==Inf] .= 0
     c₁ = c₁_func(functional)
     ρEL = zero(ρ)
     Δρ = zero(ρ)
-    notvalid = boundarymask(functional.geom)
     println("Starting iteration")
     i = 0
     for callback in callbacks
         init(callback)
     end
     while true
-        ρEL .= c₁(ρ, β)
-        ρEL .= exp.(-β .* (Vext .- μ) .+ ρEL)
-        update!(ρ, solver, ρEL)
-        Δρ .= ρ .- ρEL
+        ρEL .= exp.(-β .* (Vext .- μ) .+ c₁(ρ, β))
+        Δρ .= ρEL .- ρ
         Δρ[notvalid] .= 0
+        update!(ρ, solver, Δρ)
         applyboundary!(ρ, functional.geom, notvalid)
         clamp!(ρ, 0.0, Inf)
         Δρabsmax = norm(Δρ, Inf)
@@ -100,7 +100,7 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
 end
 
 """
-    PicardIterationSolver(; α=0.05)
+    PicardIterationSolver(; α=0.05, adaptive=false, αmin=0.001)
 
 Construct a solver that uses Picard iteration with mixing parameter `α`.
 
@@ -109,14 +109,23 @@ One iteration step has the form
 ``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}``
 
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the DFT Euler-Lagrange equation with ``\\rho``.
+
+If `adaptive` is `true`, the solver will reduce `α` based on the value of ``\\Vert \\rho_\\mathrm{EL} - \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, especially during the first few iterations.
 """
 struct PicardIterationSolver <: AbstractSolver
-    α
-    function PicardIterationSolver(; α=0.05)
-        new(α)
+    α::AbstractFloat
+    adaptive::Bool
+    αmin::AbstractFloat
+    function PicardIterationSolver(; α=0.05, adaptive=false, αmin=0.001)
+        new(α, adaptive, αmin)
     end
 end
 
-function update!(ρ::Array, solver::PicardIterationSolver, ρEL::Array)
-    ρ .= (1.0 .- solver.α) .* ρ .+ solver.α .* ρEL
+function update!(ρ::Array, solver::PicardIterationSolver, Δρ::Array)
+    α = solver.α
+    if solver.adaptive
+        α *= 1 / (norm(Δρ, Inf) + 1)
+        α += solver.αmin
+    end
+    ρ .+= α .* Δρ
 end
