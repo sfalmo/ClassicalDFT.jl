@@ -1,16 +1,3 @@
-"""
-    NotConvergedException(iterations, Δρabsmax, ρ)
-
-The solver did not converge after `iterations` with a remaining residue of `Δρabsmax` and density profile `ρ`.
-
-See also [`solve`](@ref).
-"""
-struct NotConvergedException <: Exception
-    iterations::Integer
-    Δρabsmax::Number
-    ρ::Vector
-end
-
 function ρ_init(geom; ρb=0.5)
     ρ = zero(coordinates(geom))
     fill!(ρ, ρb)
@@ -93,7 +80,7 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
             print("Solver ")
             printstyled("did not converge", color=:red)
             println(" after $(i) iterations (|Δρ| = $(Δρabsmax) > $(tol))")
-            throw(NotConvergedException(i, Δρabsmax, ρ))
+            return nothing
         end
     end
     ρ
