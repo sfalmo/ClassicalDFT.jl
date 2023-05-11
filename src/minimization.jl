@@ -33,8 +33,6 @@ The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the gi
     `Vext` can be given as a discretized array or as a function.
     In both cases, compatibility with the geometry of the functional must be ensured.
 
-Throws a [`NotConvergedException`](@ref) if convergence could not be achieved.
-
 # Arguments
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
 - `tol::Number=1e-5`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the DFT Euler-Lagrange equation.
