@@ -20,10 +20,12 @@ function Fexc_func(functional::AbstractFMTFunctional)
     integrate = integrate_func(functional.geom)
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
+    invalidtozero = x -> all(isfinite, x) ? x : zero(x)
     Φ = zero(coordinates(functional.geom))
     function Fexc(ρ::Array, β::Number=1)
         weighted_densities!(n, n⃗, weights, conv, ρ)
         Φ!(Φ, functional, n, n⃗)
+        replace!(invalidtozero, Φ)
         integrate(Φ)
     end
 end
