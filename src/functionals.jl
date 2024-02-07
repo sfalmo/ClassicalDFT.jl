@@ -21,7 +21,7 @@ Fexc_func(functional::AbstractFunctional) = error("To be implemented by concrete
 """
     c₁_func(functional::AbstractFunctional)
 
-Return the direct correlation function ``c_1[\\rho]`` for a given `functional`.
+Return the direct correlation function ``c_1(\\vec{r}; [\\rho])`` for a given `functional`.
 """
 c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
 

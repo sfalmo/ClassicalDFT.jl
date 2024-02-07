@@ -40,6 +40,13 @@ Apply boundary conditions of geometry `geom` to `a`.
 """
 applyboundary!(a::Array, geom::AbstractGeometry, mask=boundarymask(geom)) = a
 
+function volume(geom::AbstractGeometry)
+    a = zero(coordinates(geom))
+    fill!(a, 1)
+    a[boundarymask(geom)] .= 0
+    integrate_func(geom)(a)
+end
+
 """
     plot_profile(geom::AbstractGeometry, a::Array)
 

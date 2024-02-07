@@ -17,8 +17,9 @@ struct CallbackArgs
     functional::AbstractFunctional
     ρ::Array
     Vext::Array
-    μ::Number
     β::Number
+    μ::Union{Number, Nothing}
+    ρb::Union{Number, Nothing}
     Δρ::Number
     iteration::Integer
 end

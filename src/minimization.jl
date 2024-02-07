@@ -1,8 +1,3 @@
-function ρ_init(geom; ρb=0.5)
-    ρ = zero(coordinates(geom))
-    fill!(ρ, ρb)
-end
-
 function Vext_init(Vext::Array, geom::AbstractGeometry)
     @assert size(Vext) == size(coordinates(geom)) "Vext must match the coordinates of the geometry"
     Vext
@@ -20,20 +15,24 @@ See also [`solve`](@ref).
 update!(ρ::Array, solver::AbstractSolver, Δρ::Array) = error("To be implemented by concrete solver")
 
 """
-    solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; <keyword arguments>)
+    solve(functional::AbstractFunctional, Vext::Union{Array,Function}, T::Number=1; <keyword arguments>)
 
 Solve the DFT Euler-Lagrange equation
 
-``\\rho(\\vec{r}) = \\exp\\left(-\\beta (V_\\mathrm{ext}(\\vec{r}) - \\mu) + c_1[\\rho](\\vec{r})\\right)``
+``\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)``
 
 and return the density profile ``\\rho(\\vec{r})``.
-The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the given `functional` and the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected in `Vext`.
+The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the given `functional`, the external potential ``V_\\mathrm{ext}(\\vec{r})`` is expected in `Vext` and ``\\beta = 1 / (k_B T)`` follows from the given temperature `T`.
+The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\rho_b``, in which case A sets the normalization of the density profile.
+Specify either `μ` or `ρb` as a keyword argument.
 
 !!! note
     `Vext` can be given as a discretized array or as a function.
     In both cases, compatibility with the geometry of the functional must be ensured.
 
 # Arguments
+- `μ::Union{Number, Nothing}`: Chemical potential
+- `ρb::Union{Number, Nothing}`: Mean density
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
 - `tol::Number=1e-5`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the DFT Euler-Lagrange equation.
 - `maxiter::Integer=1000`: Maximum number of iterations
@@ -41,12 +40,23 @@ The direct correlation function ``c_1[\\rho](\\vec{r})`` is evaluated via the gi
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::Number, β::Number=1; solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
-    ρ = ρ_init(functional.geom)
+function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, T::Number=1; μ::Union{Number, Nothing}=nothing, ρb::Union{Number, Nothing}=nothing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Number=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+    β = 1 / T
+    if isnothing(μ) && isnothing(ρb)
+        println("Provide a value for either μ or ρb")
+        return nothing
+    end
+    if !isnothing(μ) && !isnothing(ρb)
+        println("Specify only one of μ or ρb")
+        return nothing
+    end
     Vext = Vext_init(Vext, functional.geom)
+    ρ = float.(ρ_init.(coordinates(functional.geom)))
     notvalid = boundarymask(functional.geom)
     applyboundary!(ρ, functional.geom, notvalid)
     ρ[Vext.==Inf] .= 0
+    integrate = integrate_func(functional.geom)
+    V = volume(functional.geom)
     c₁ = c₁_func(functional)
     ρEL = zero(ρ)
     Δρ = zero(ρ)
@@ -56,14 +66,20 @@ function solve(functional::AbstractFunctional, Vext::Union{Array,Function}, μ::
         init(callback)
     end
     while true
-        ρEL .= exp.(-β .* (Vext .- μ) .+ c₁(ρ, β))
+        ρEL .= exp.(-β .* Vext .+ c₁(ρ, β))
+        if !isnothing(μ)
+            ρEL .*= exp.(β * μ)
+        end
+        if !isnothing(ρb)
+            ρEL .*= ρb / integrate(ρEL) * V
+        end
         Δρ .= ρEL .- ρ
         Δρ[notvalid] .= 0
         update!(ρ, solver, Δρ)
         applyboundary!(ρ, functional.geom, notvalid)
         clamp!(ρ, 0.0, Inf)
         Δρabsmax = norm(Δρ, Inf)
-        callbackArgs = CallbackArgs(functional, ρ, Vext, μ, β, Δρabsmax, i)
+        callbackArgs = CallbackArgs(functional, ρ, Vext, β, μ, ρb, Δρabsmax, i)
         for callback in callbacks
             callback(callbackArgs)
         end
