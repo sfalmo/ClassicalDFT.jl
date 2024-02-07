@@ -5,6 +5,7 @@ ENV["GKSwstype"] = "100"  # To avoid warnings due to Plots backend
 makedocs(
     modules=[ClassicalDFT],
     sitename="ClassicalDFT.jl",
+    repo=Documenter.Remotes.GitLab("gitlab.uni-bayreuth.de", "bt306964", "ClassicalDFT.jl"),
     format=Documenter.HTML(
         edit_link=nothing
     ),
