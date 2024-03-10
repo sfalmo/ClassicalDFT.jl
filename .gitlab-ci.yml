@@ -11,7 +11,7 @@ pages:
   script:
     - julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate();'
     - julia --project=docs/ docs/make.jl
-    - test "$CI_COMMIT_BRANCH" = "master" && smbclient -U "$SMB_USER" --pass "$SMB_PASS" "$SMB_SERVER" -c "prompt OFF; recurse ON; cd $SMB_DIRECTORY; lcd docs/build; mput *"
+    - test "$CI_COMMIT_BRANCH" = "master" && smbclient -U "$SMB_USER" --password="$SMB_PASS" "$SMB_SERVER" -c "prompt OFF; recurse ON; cd $SMB_DIRECTORY; lcd docs/build; mput *"
   artifacts:
     paths:
       - docs/build
