@@ -1,12 +1,5 @@
-.init_ssh: &init_ssh
-  - apt update -qq && apt install -y openssh-client git rsync
-  - eval $(ssh-agent -s)
-  - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-  - mkdir -p ~/.ssh
-  - chmod 700 ~/.ssh
-  - echo "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
-  - chmod 644 ~/.ssh/known_hosts
-  - ssh "$SSH_SERVER" "mkdir -p $SSH_DIRECTORY"
+.init_smb: &init_smb
+  - apt update -qq && apt install -y smbclient git
 
 
 image: julia:latest
@@ -14,11 +7,11 @@ image: julia:latest
 pages:
   stage: deploy
   before_script:
-    - *init_ssh
+    - *init_smb
   script:
     - julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate();'
     - julia --project=docs/ docs/make.jl
-    - test "$CI_COMMIT_BRANCH" = "master" && rsync -r --delete docs/build/ "$SSH_SERVER":"$SSH_DIRECTORY"/docs/
+    - test "$CI_COMMIT_BRANCH" = "master" && smbclient -U "$SMB_USER" --pass "$SMB_PASS" "$SMB_SERVER" -c "prompt OFF; recurse ON; cd $SMB_DIRECTORY; lcd docs/build; mput *"
   artifacts:
     paths:
       - docs/build
