@@ -7,7 +7,7 @@ function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
     function Ω(ρ::Array, Vext::Array, μ::Number, β::Number=1)
-        Fexc(ρ, β) .+ integrate((ρ.*(log.(ρ).-1.0)+ρ.*(Vext.-μ))[ρ.!=0]) ./ β
+        Fexc(ρ, β) .+ integrate((ρ .* (log.(ρ) .- 1.0) ./ β + ρ .* (Vext .- μ))[ρ.!=0])
     end
 end
 
