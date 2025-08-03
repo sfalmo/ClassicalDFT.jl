@@ -62,9 +62,9 @@ dx = 0.01
 geom = PlanarGeometry(L, dx; boundary=:periodic)
 Vext(x) = 0
 ρ_init(x) = x < L/4 || x > 3*L/4 ? 1 : 0
-ρb = 0.3
+ρ̄ = 0.3
 T = 0.9
 functional = CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
-ρ = solve(functional; Vext, T, ρb, ρ_init)
+ρ = solve(functional; Vext, T, ρ̄, ρ_init)
 plot(coordinates(geom), ρ, label="ρ(z)")
 ```

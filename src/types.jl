@@ -6,7 +6,7 @@ abstract type AbstractGeometry{T<:Real} end
 """
 Abstract base class of functionals
 """
-abstract type AbstractFunctional{Geom<:AbstractGeometry} end
+abstract type AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}} end
 
 """
 Abstract base class of callbacks
@@ -18,8 +18,8 @@ struct CallbackArgs
     ρ::AbstractArray
     Vext::AbstractArray
     T::Real
-    μ::Union{Number,Nothing}
-    ρb::Union{Number,Nothing}
+    μ::Union{<:Real,Missing}
+    ρ̄::Union{<:Real,Missing}
     Δρ::AbstractArray
     Δρabsmax::Real
     iteration::Integer

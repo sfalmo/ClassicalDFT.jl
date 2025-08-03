@@ -33,11 +33,11 @@ function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:A
     dx .* result
 end
 
-struct Convplan
-    rfftP::FFTW.Plan
-    fftbuffer1::Vector{<:Complex}
-    fftbuffer2::Vector{<:Complex}
-    resultbuffer::Vector{<:AbstractFloat}
+struct Convplan{P<:FFTW.Plan,Vc<:Vector{<:Complex},Vr<:Vector{<:AbstractFloat}}
+    rfftP::P
+    fftbuffer1::Vc
+    fftbuffer2::Vc
+    resultbuffer::Vr
 end
 
 """
@@ -74,7 +74,7 @@ function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:Abst
 end
 
 """
-    conv1d(f::Vector, g::Vector, dx::Real=1; fft::Bool=true, kwargs...)
+    conv1d(f::AbstractVector, g::AbstractVector, dx::Real=1; fft::Bool=true, kwargs...)
 
 Wrapper for evaluating one-dimensional convolutions in real or Fourier space (depending on the value of `fft`).
 
@@ -89,18 +89,18 @@ end
 
 # The "vectorial" quantities only have one entry, so they can be reinterpreted as vectors of scalars
 
-function conv1d(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, dx::Real=1; kwargs...)
+function conv1d(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, dx::Real=1; kwargs...)
     reinterpret(eltype(g⃗), conv1d(f, reinterpret(eltype(g⃗[1]), g⃗), dx; kwargs...))
 end
 
-conv1d(f⃗::Vector{<:SVector}, g::Vector{<:AbstractFloat}, dx::Real=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
+conv1d(f⃗::AbstractVector{<:SVector}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
 
-function conv1d(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, dx::Real=1; kwargs...)
+function conv1d(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}, dx::Real=1; kwargs...)
     conv1d(reinterpret(eltype(f⃗[1]), f⃗), reinterpret(eltype(g⃗[1]), g⃗), dx; kwargs...)
 end
 
 """
-    convradial(f::Vector, g::Vector, rs::Vector; kwargs...)
+    convradial(f::AbstractVector, g::AbstractVector, rs::AbstractVector; kwargs...)
 
 Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
 
@@ -110,7 +110,7 @@ When integrating out vectorial functions of the latter form over ``\\Omega``, tw
 
 See also [`SphericalGeometry`](@ref), [`conv1d`](@ref).
 """
-function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real}; kwargs...)
+function convradial(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     result = rs .* f
     result .= conv1d(result, g, dr; kwargs...) ./ rs
@@ -122,7 +122,7 @@ function convradial(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::
     result
 end
 
-function convradial(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+function convradial(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     result = [similar(g⃗[1]) for _ in g⃗]
     dr = rs[2] - rs[1]
     rf = rs .* f
@@ -136,14 +136,14 @@ function convradial(f::Vector{<:AbstractFloat}, g⃗::Vector{<:SVector}, rs::Vec
     result
 end
 
-function convradial(f⃗::Vector{<:SVector}, g⃗::Vector{<:SVector}, rs::Vector{<:Real}; kwargs...)
+function convradial(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     getindex.(convradial(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
 end
 
 
 # Experimental, currently not used
 
-function fftradial_native(f::Vector{<:AbstractFloat}, rs::Vector{<:Real})
+function fftradial_native(f::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
     rf = rs .* f
     logicalrf = vcat(rf, -reverse(rf)[1:end-1])
@@ -153,9 +153,9 @@ function fftradial_native(f::Vector{<:AbstractFloat}, rs::Vector{<:Real})
     result * dr
 end
 
-ifftradial_native(f::Vector{<:AbstractFloat}, ks::Vector{<:Real}) = fftradial_native(f, ks)
+ifftradial_native(f::AbstractVector{<:AbstractFloat}, ks::AbstractVector{<:Real}) = fftradial_native(f, ks)
 
-function fftradial_native(f⃗::Vector{<:SVector}, rs::Vector{<:Real})
+function fftradial_native(f⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
     f = getindex.(f⃗, 1)
     rf = rs .* f
@@ -169,9 +169,9 @@ function fftradial_native(f⃗::Vector{<:SVector}, rs::Vector{<:Real})
     [[e] for e in result]
 end
 
-ifftradial_native(f⃗::Vector{<:SVector}, ks::Vector{<:Real}) = -fftradial_native(f⃗, ks)
+ifftradial_native(f⃗::AbstractVector{<:SVector}, ks::AbstractVector{<:Real}) = -fftradial_native(f⃗, ks)
 
-function convradial_native(f::Vector{<:AbstractFloat}, g::Vector{<:AbstractFloat}, rs::Vector{<:Real})
+function convradial_native(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
     ks = rfftfreq(2 * (length(f) - 1), float(1 / dr))
     result = ifftradial_native(fftradial_native(f, rs) .* fftradial_native(g, rs), ks)

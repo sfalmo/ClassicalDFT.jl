@@ -21,11 +21,13 @@ Return the integration function of the geometry `geom`.
 integrate_func(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
 
 """
-    conv_func(geom::AbstractGeometry)
+    conv_func(geom::AbstractGeometry; fft=true)
 
 Return the convolution function of the geometry `geom`.
+
+`fft` determines if convolutions are evaluated in Fourier space.
 """
-conv_func(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
+conv_func(geom::AbstractGeometry; fft=true) = error("To be implemented by concrete geometries")
 
 """
     ensurepadding!(geom::AbstractGeometry, pad::Real)
@@ -48,6 +50,11 @@ Apply boundary conditions of geometry `geom` to `a`.
 """
 applyboundary!(a::AbstractArray, geom::AbstractGeometry, mask=boundarymask(geom)) = a
 
+"""
+    volume(geom::AbstractGeometry)
+
+Return volume of domain, thereby excluding boundary regions.
+"""
 function volume(geom::AbstractGeometry)
     a = zero(coordinates(geom))
     fill!(a, 1)
@@ -56,25 +63,22 @@ function volume(geom::AbstractGeometry)
 end
 
 """
-    PlanarGeometry(L::Real, dz::Real; boundary=:periodic, fftconv=true)
+    PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
 
 Construct a planar coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
 All quantities are assumed to depend only on the direction ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
-
-`fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct PlanarGeometry{T} <: AbstractGeometry{T}
     L::T
     zs::Vector{T}
     dz::T
     boundary::Symbol
-    fftconv::Bool
-    function PlanarGeometry{T}(L::T, dz::T; boundary=:periodic, fftconv=true) where {T<:Real}
+    function PlanarGeometry{T}(L::T, dz::T; boundary=:periodic) where {T<:Real}
         boundaries = [:periodic, :walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
         zs = T.(dz/2:dz:L-dz/2)
         isinteger(1 / dz) && isinteger(L / dz) || throw(ArgumentError("dz must comply with the unit length and L"))
-        new(L, zs, dz, boundary, fftconv)
+        new(L, zs, dz, boundary)
     end
 end
 
@@ -87,9 +91,8 @@ function integrate_func(geom::PlanarGeometry)
     f -> geom.dz * sum(f)
 end
 
-function conv_func(geom::PlanarGeometry)
+function conv_func(geom::PlanarGeometry; fft=true)
     zs = copy(geom.zs)
-    fft = geom.fftconv
     convplan = fft ? plan_conv1d_fft(zs) : nothing
     (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
 end
@@ -115,12 +118,10 @@ function applyboundary!(a::AbstractVector, geom::PlanarGeometry, mask=boundaryma
 end
 
 """
-    SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls, fftconv=true)
+    SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
 
 Construct a spherical coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
 All quantities are assumed to depend only on the radial distance ``r`` and to be integrated out over the solid angle ``\\Omega``.
-
-`fftconv` determines if convolutions are evaluated in Fourier space.
 """
 struct SphericalGeometry{T} <: AbstractGeometry{T}
     R::T
@@ -128,14 +129,13 @@ struct SphericalGeometry{T} <: AbstractGeometry{T}
     rs::Vector{T}
     dr::T
     boundary::Symbol
-    fftconv::Bool
-    function SphericalGeometry{T}(R::T, dr::T, Rsolute::T=1; boundary=:walls, fftconv=true) where {T<:Real}
+    function SphericalGeometry{T}(R::T, dr::T, Rsolute::T=1; boundary=:walls) where {T<:Real}
         Rsolute >= 1 || throw(ArgumentError("Rsolute must be ≥ 1"))
         boundaries = [:walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
         rs = T.(Rsolute:dr:R+Rsolute)
         Rsolute + 1 ∈ rs && R + Rsolute ∈ rs || throw(ArgumentError("dr must comply with the unit length and R"))
-        new(R, Rsolute, rs, dr, boundary, fftconv)
+        new(R, Rsolute, rs, dr, boundary)
     end
 end
 
@@ -150,9 +150,8 @@ function integrate_func(geom::SphericalGeometry)
     f -> 4π * geom.dr * sum(f .* rssquared)
 end
 
-function conv_func(geom::SphericalGeometry)
+function conv_func(geom::SphericalGeometry; fft=true)
     rs = copy(geom.rs)
-    fft = geom.fftconv
     convplan = fft ? plan_conv1d_fft(rs) : nothing
     (f, g) -> convradial(f, g, rs; fft, convplan)
 end

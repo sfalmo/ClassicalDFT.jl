@@ -23,8 +23,8 @@ Return the density profile ``\\rho(\\vec{r})`` from self-consistent solution of 
 
 of classical DFT.
 The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the given `functional`.
-The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\rho_b``, in which case ``A`` sets the normalization.
-Specify either `μ` or `ρb` as a keyword argument.
+The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
+Specify either `μ` or `ρ̄` as a keyword argument.
 
 !!! note
     If no solution was found, the function returns `nothing`.
@@ -33,8 +33,8 @@ Specify either `μ` or `ρb` as a keyword argument.
 # Arguments
 - `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
 - `T::Real=1.0`: Temperature
-- `μ::Union{Number, Nothing}`: Chemical potential
-- `ρb::Union{Number, Nothing}`: Mean density
+- `μ::Union{Number, Missing}`: Chemical potential
+- `ρ̄::Union{Number, Missing}`: Mean density
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
 - `tol::Real=1e-5`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
 - `maxiter::Integer=1000`: Maximum number of iterations
@@ -42,49 +42,51 @@ Specify either `μ` or `ρb` as a keyword argument.
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Nothing}=nothing, ρb::Union{Number,Nothing}=nothing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
-    if isnothing(μ) && isnothing(ρb)
-        error("Provide a value for either μ or ρb")
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+    if ismissing(μ) && ismissing(ρ̄)
+        error("Provide a value for either μ or ρ̄")
     end
-    if !isnothing(μ) && !isnothing(ρb)
-        error("Specify only one of μ or ρb")
+    if !ismissing(μ) && !ismissing(ρ̄)
+        error("Specify only one of μ or ρ̄")
     end
     Vext = floattype(functional).(Vext_init(Vext, functional.geom))
     ρ = floattype(functional).(ρ_init.(coordinates(functional.geom)))
+    c₁ = c₁_func(functional)
     notvalid = boundarymask(functional.geom)
     applyboundary!(ρ, functional.geom, notvalid)
+    integrate = integrate_func(functional.geom)
     for callback in callbacks
         init(callback)
     end
-    iteration_loop!(ρ, functional, Vext, T, μ, ρb, solver, tol, maxiter, callbacks)
+    iteration_loop!(ρ, functional, c₁, notvalid, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
 end
 
-function iteration_loop!(ρ, functional, Vext, T, μ, ρb, solver, tol, maxiter, callbacks)
-    integrate = integrate_func(functional.geom)
-    notvalid = boundarymask(functional.geom)
-    V = volume(functional.geom)
-    c₁ = c₁_func(functional)
+function iteration_loop!(ρ, functional, c₁, notvalid, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
     ρEL = zero(ρ)
     Δρ = zero(ρ)
-    β = 1 / T
+    c₁buf = zero(ρ)
+    V = volume(functional.geom)
+    βVext = Vext ./ T
+    βμ = μ / T
     i = 0
     println("Starting iteration")
     while true
-        ρEL .= exp.(c₁(ρ, T) .- β .* Vext)
-        if !isnothing(μ)
-            ρEL .*= exp.(β * μ)
+        c₁buf .= c₁(ρ, T)
+        ρEL .= exp.(c₁buf .- βVext)
+        if !ismissing(μ)
+            A = exp(βμ)
         end
-        if !isnothing(ρb)
-            ρELint = integrate(ρEL)
-            ρEL .*= ρb * V / ρELint
+        if !ismissing(ρ̄)
+            A = ρ̄ * V / integrate(ρEL)
         end
+        ρEL .*= A
         Δρ .= ρEL .- ρ
         fill!(view(Δρ, notvalid), 0)
         update!(ρ, solver, Δρ)
         applyboundary!(ρ, functional.geom, notvalid)
         clamp!(ρ, 0, Inf)
         Δρabsmax = norm(Δρ, Inf)
-        callbackArgs = CallbackArgs(functional, ρ, Vext, T, μ, ρb, Δρ, Δρabsmax, i)
+        callbackArgs = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
         for callback in callbacks
             callback(callbackArgs)
         end
@@ -105,7 +107,7 @@ function iteration_loop!(ρ, functional, Vext, T, μ, ρb, solver, tol, maxiter,
 end
 
 """
-    PicardIterationSolver(α=0.05; adaptive=false, αmin=0.001)
+    PicardIterationSolver(; α=0.05, adaptive=false, αmin=0.001)
 
 Construct a solver that uses Picard iteration with mixing parameter `α`.
 
@@ -121,7 +123,8 @@ struct PicardIterationSolver{T<:Real} <: AbstractSolver
     α::T
     adaptive::Bool
     αmin::T
-    function PicardIterationSolver(α=0.05; adaptive=false, αmin=0.001)
+    function PicardIterationSolver(; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001)
+        α, αmin = promote(α, αmin)
         new{typeof(α)}(α, adaptive, αmin)
     end
 end

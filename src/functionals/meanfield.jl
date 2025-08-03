@@ -9,7 +9,7 @@ where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribut
 
 Subclasses can differ in the form of ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)``.
 """
-abstract type AbstractMeanFieldFunctional{Geom} <: AbstractFunctional{Geom} end
+abstract type AbstractMeanFieldFunctional{T,Geom} <: AbstractFunctional{T,Geom} end
 
 function Fexc_func(functional::AbstractMeanFieldFunctional)
     integrate = integrate_func(functional.geom)
@@ -36,7 +36,7 @@ Construct the Lennard-Jones mean-field functional in the geometry `geom` with a 
 The Lennard-Jones pair potential has the form ``\\phi(r) = 4 (r^{-12} - r^{-6})`` for interparticle distance ``r = \\vert\\vec{r} - \\vec{r}'\\vert < r_\\mathrm{cut}`` and is ``0`` for ``r \\geq r_\\mathrm{cut}``.
 The attractive part relevant for the mean-field functional is defined as ``\\phi_\\mathrm{att}(r) = \\phi(r)`` for ``r \\geq r_\\mathrm{min} = 2^{1/6}`` and ``\\phi_\\mathrm{att}(r) = -1`` for ``r < r_\\mathrm{min}``.
 """
-struct LennardJonesMeanFieldFunctional{Geom,A<:AbstractArray{<:Real}} <: AbstractMeanFieldFunctional{Geom}
+struct LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractMeanFieldFunctional{T,Geom}
     geom::Geom
     ϕ::A
     function LennardJonesMeanFieldFunctional(geom::PlanarGeometry; rcut::Real=2.5)
@@ -46,7 +46,7 @@ struct LennardJonesMeanFieldFunctional{Geom,A<:AbstractArray{<:Real}} <: Abstrac
         zs = geom.zs .- geom.zs[1]
         ϕ = floattype(geom).(ϕ_func.(zs))
         ϕ[2:end] += reverse(ϕ)[1:end-1]
-        new{typeof(geom),typeof(ϕ)}(geom, ϕ)
+        new{floattype(geom),typeof(geom),typeof(ϕ)}(geom, ϕ)
     end
     function LennardJonesMeanFieldFunctional(geom::SphericalGeometry; rcut::Real=2.5)
         rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional in spherical geometry is only valid if the solute is large enough"))
@@ -56,7 +56,7 @@ struct LennardJonesMeanFieldFunctional{Geom,A<:AbstractArray{<:Real}} <: Abstrac
         rs = geom.rs .- geom.rs[1]
         ϕ = ϕ_func.(rs)
         ϕ[2:end] += reverse(ϕ)[1:end-1]
-        new{typeof(geom),typeof(ϕ)}(geom, ϕ)
+        new{floattype(geom),typeof(geom),typeof(ϕ)}(geom, ϕ)
     end
 end
 

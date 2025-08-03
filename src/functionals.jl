@@ -3,7 +3,7 @@
 
 Return the type used for floating-point data and calculations.
 """
-floattype(::Type{<:AbstractFunctional{<:AbstractGeometry{T}}}) where {T} = T
+floattype(::Type{<:AbstractFunctional{T}}) where {T} = T
 floattype(functional::AbstractFunctional) = floattype(typeof(functional))
 
 """
@@ -66,16 +66,16 @@ CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctiona
 CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
 ```
 """
-struct CompositeFunctional{Geom} <: AbstractFunctional{Geom}
+struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctional{T,Geom}
     geom::Geom
-    functionals::Vector{<:AbstractFunctional{Geom}}
+    functionals::Vector{<:AbstractFunctional{T,Geom}}
     function CompositeFunctional(geom::AbstractGeometry, functionals...)
         functionals = [typeof(f) <: NamedTuple ? f : (f,) for f in functionals]
         # Construct functionals, this might change geom as padding is applied
         [f(geom; kwargs...) for (f, kwargs...) in functionals]
         # Reconstruct the functionals with the padded geometry
         funcs = [f(geom; kwargs...) for (f, kwargs...) in functionals]
-        new{typeof(geom)}(geom, funcs)
+        new{floattype(geom),typeof(geom)}(geom, funcs)
     end
 end
 

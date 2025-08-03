@@ -12,7 +12,7 @@ with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_
 
 Subclasses can differ in the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` and in the choice of ``\\{\\omega_\\alpha\\}``.
 """
-abstract type AbstractFMTFunctional{Geom} <: AbstractFunctional{Geom} end
+abstract type AbstractFMTFunctional{T,Geom} <: AbstractFunctional{T,Geom} end
 
 function Fexc_func(functional::AbstractFMTFunctional)
     weights = functional.weights
@@ -59,15 +59,15 @@ function c₁_func(functional::AbstractFMTFunctional)
     end
 end
 
-struct FMTWeights{Geom<:AbstractGeometry,T<:Real,Sv,As<:AbstractArray{T},Av<:AbstractArray{<:SVector{Sv,T}}}
+struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},S,A⃗<:AbstractArray{<:SVector{S,T}}}
     geom::Geom
     R::T
-    ω::Dict{Int,As}
-    ω⃗::Dict{Int,Av}
+    ω::Dict{Int,A}
+    ω⃗::Dict{Int,A⃗}
     linindep_keys_scalar::Vector{Int}
     linindep_keys_vectorial::Vector{Int}
-    δn_δρ::Dict{Int,As}
-    δn⃗_δρ::Dict{Int,Av}
+    δn_δρ::Dict{Int,A}
+    δn⃗_δρ::Dict{Int,A⃗}
 end
 
 function FMTWeights(geom::PlanarGeometry; R=0.5)
@@ -157,13 +157,13 @@ end
 
 macro generate_fmtstruct(fmttype)
     quote
-        struct $fmttype{Geom,Weights<:FMTWeights{Geom}} <: AbstractFMTFunctional{Geom}
+        struct $fmttype{T<:Real,Geom<:AbstractGeometry{T},Weights<:FMTWeights{T,Geom}} <: AbstractFMTFunctional{T,Geom}
             geom::Geom
             weights::Weights
             function $fmttype(geom::AbstractGeometry; R::Real=0.5)
                 ensurepadding!(geom, 2R)
                 weights = FMTWeights(geom; R)
-                new{typeof(geom),typeof(weights)}(geom, weights)
+                new{floattype(geom),typeof(geom),typeof(weights)}(geom, weights)
             end
         end
     end
