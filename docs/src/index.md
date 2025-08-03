@@ -8,10 +8,9 @@ A package for classical density functional theory.
 
 ## Features
 
-- Support of different [geometries](@ref Geometries)
-- Implementations of common [functionals](@ref Functionals) (mean-field, fundamental measure theory)
-- Simple [minimization](@ref Minimization) interface
-- Real-time [feedback](@ref Callbacks) during minimization
+- Implementations of common [functionals](@ref Functionals) in different [geometries](@ref Geometries)
+- Flexible [minimization](@ref Minimization) interface
+- Monitoring with [callbacks](@ref Callbacks)
 - Easy to extend and customize
 
 ## Index of public interface

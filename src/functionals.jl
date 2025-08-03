@@ -1,27 +1,49 @@
 """
+    floattype(functional)
+
+Return the type used for floating-point data and calculations.
+"""
+floattype(::Type{<:AbstractFunctional{<:AbstractGeometry{T}}}) where {T} = T
+floattype(functional::AbstractFunctional) = floattype(typeof(functional))
+
+"""
     Ω_func(functional::AbstractFunctional)
 
-Return the grand potential ``\\Omega[\\rho]`` for a given `functional`.
+Return a function to evaluate the grand potential ``\\Omega`` for a given `functional`.
+
+The returned function has the following signature:
+
+    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)::Real
 """
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
-    function Ω(ρ::Array, Vext::Array, μ::Number, β::Number=1)
-        Fexc(ρ, β) .+ integrate((ρ .* (log.(ρ) .- 1.0) ./ β + ρ .* (Vext .- μ))[ρ.!=0])
+    function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)
+        idplusext = T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
+        replace!(idplusext, NaN => 0.0)
+        Fexc(ρ, T) .+ integrate(idplusext)
     end
 end
 
 """
     Fexc_func(functional::AbstractFunctional)
 
-Return the excess free energy ``F_\\mathrm{exc}[\\rho]`` for a given `functional`.
+Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([\\rho], T)`` for a given `functional`.
+
+The returned function has the following signature:
+
+    Fexc(ρ::AbstractArray, T::Real=1)::Real
 """
 Fexc_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
 
 """
     c₁_func(functional::AbstractFunctional)
 
-Return the direct correlation function ``c_1(\\vec{r}; [\\rho])`` for a given `functional`.
+Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
+
+The returned function has the following signature:
+
+    c₁(ρ::AbstractArray, T::Real=1)::AbstractArray
 """
 c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
 
@@ -30,7 +52,7 @@ c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete
 
 Construct a functional that is a sum of other `functionals` in the geometry `geom`.
 
-A popular example is the hard-sphere + mean-field functional ``F_\\mathrm{exc}[\\rho] = F_\\mathrm{exc}^\\mathrm{HS}[\\rho] + F_\\mathrm{exc}^\\mathrm{MF}[\\rho]``.
+A popular example is the FMT + mean-field functional ``F_\\mathrm{exc} = F_\\mathrm{exc}^\\mathrm{FMT} + F_\\mathrm{exc}^\\mathrm{MF}``.
 
 The elements of `functionals` can be `Type{<:AbstractFunctional}`; in this case the respective functional is constructed with its default keyword arguments.
 Custom keyword arguments can be passed by providing a `NamedTuple` that contains the `Type` of the functional as the first element and suitable keyword arguments in the remaining entries.
@@ -44,19 +66,16 @@ CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctiona
 CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
 ```
 """
-struct CompositeFunctional <: AbstractFunctional
-    geom::AbstractGeometry
-    functionals::Vector{<:AbstractFunctional}
+struct CompositeFunctional{Geom} <: AbstractFunctional{Geom}
+    geom::Geom
+    functionals::Vector{<:AbstractFunctional{Geom}}
     function CompositeFunctional(geom::AbstractGeometry, functionals...)
         functionals = [typeof(f) <: NamedTuple ? f : (f,) for f in functionals]
-        for f in functionals
-            @assert f[1] <: AbstractFunctional
-        end
         # Construct functionals, this might change geom as padding is applied
         [f(geom; kwargs...) for (f, kwargs...) in functionals]
         # Reconstruct the functionals with the padded geometry
         funcs = [f(geom; kwargs...) for (f, kwargs...) in functionals]
-        new(geom, funcs)
+        new{typeof(geom)}(geom, funcs)
     end
 end
 
@@ -65,10 +84,10 @@ function Fexc_func(functional::CompositeFunctional)
     for f in functional.functionals
         push!(Fexcs, Fexc_func(f))
     end
-    function Fexc(ρ::Array, β::Number)
+    function Fexc(ρ::AbstractArray, T::Real)
         result = 0
         for Fexc in Fexcs
-            result += Fexc(ρ, β)
+            result += Fexc(ρ, T)
         end
         result
     end
@@ -80,14 +99,11 @@ function c₁_func(functional::CompositeFunctional)
         push!(c₁s, c₁_func(f))
     end
     result = zero(coordinates(functional.geom))
-    function c₁(ρ::Array, β::Number)
+    function c₁(ρ::AbstractArray, T::Real)
         result .= 0
         for c₁ in c₁s
-            result .+= c₁(ρ, β)
+            result .+= c₁(ρ, T)
         end
         result
     end
 end
-
-include("functionals/fmt.jl")
-include("functionals/meanfield.jl")
