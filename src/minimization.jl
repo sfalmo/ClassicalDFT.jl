@@ -49,27 +49,28 @@ function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Functio
     if !ismissing(μ) && !ismissing(ρ̄)
         error("Specify only one of μ or ρ̄")
     end
-    Vext = floattype(functional).(Vext_init(Vext, functional.geom))
-    ρ = floattype(functional).(ρ_init.(coordinates(functional.geom)))
+    geom = functional.geom
+    Vext = floattype(functional).(Vext_init(Vext, geom))
+    ρ = floattype(functional).(ρ_init.(coordinates(geom)))
     c₁ = c₁_func(functional)
-    notvalid = boundarymask(functional.geom)
-    applyboundary!(ρ, functional.geom, notvalid)
-    integrate = integrate_func(functional.geom)
+    set_zero_in_boundary(geom, ρ)
+    integrate = integrate_func(geom)
     for callback in callbacks
         init(callback)
     end
-    iteration_loop!(ρ, functional, c₁, notvalid, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
 end
 
-function iteration_loop!(ρ, functional, c₁, notvalid, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    geom = functional.geom
     ρEL = zero(ρ)
     Δρ = zero(ρ)
     c₁buf = zero(ρ)
-    V = volume(functional.geom)
+    V = volume(geom)
     βVext = Vext ./ T
     βμ = μ / T
     i = 0
-    println("Starting iteration")
+    @info "Starting iteration"
     while true
         c₁buf .= c₁(ρ, T)
         ρEL .= exp.(c₁buf .- βVext)
@@ -81,26 +82,24 @@ function iteration_loop!(ρ, functional, c₁, notvalid, integrate, Vext, T, μ,
         end
         ρEL .*= A
         Δρ .= ρEL .- ρ
-        fill!(view(Δρ, notvalid), 0)
+        set_zero_in_boundary(geom, Δρ)
         update!(ρ, solver, Δρ)
-        applyboundary!(ρ, functional.geom, notvalid)
+        set_zero_in_boundary(geom, ρ)
         clamp!(ρ, 0, Inf)
         Δρabsmax = norm(Δρ, Inf)
-        callbackArgs = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
-        for callback in callbacks
-            callback(callbackArgs)
+        if !isempty(callbacks)
+            callbackArgs = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
+            for callback in callbacks
+                callback(callbackArgs)
+            end
         end
         if Δρabsmax < tol
-            print("Solver ")
-            printstyled("converged", color=:green)
-            println(" after $(i) iterations (‖Δρ‖ = $(Δρabsmax))")
+            @info "Solver converged after $(i) iterations (‖Δρ‖ = $(Δρabsmax))"
             return ρ
         end
         i += 1
         if !isfinite(Δρabsmax) || i >= maxiter
-            print("Solver ")
-            printstyled("did not converge", color=:red)
-            println(" after $(i) iterations (‖Δρ‖ = $(Δρabsmax) > $(tol))")
+            @error "Solver did not converge after $(i) iterations (‖Δρ‖ = $(Δρabsmax) > $(tol))"
             return nothing
         end
     end

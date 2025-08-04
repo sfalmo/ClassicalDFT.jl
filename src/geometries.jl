@@ -11,14 +11,14 @@ floattype(geom::AbstractGeometry) = floattype(typeof(geom))
 
 Return an array with the coordinates of `geom`.
 """
-coordinates(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
+coordinates(geom::AbstractGeometry)
 
 """
     integrate_func(geom::AbstractGeometry)
 
 Return the integration function of the geometry `geom`.
 """
-integrate_func(geom::AbstractGeometry) = error("To be implemented by concrete geometries")
+integrate_func(geom::AbstractGeometry)
 
 """
     conv_func(geom::AbstractGeometry; fft=true)
@@ -27,7 +27,14 @@ Return the convolution function of the geometry `geom`.
 
 `fft` determines if convolutions are evaluated in Fourier space.
 """
-conv_func(geom::AbstractGeometry; fft=true) = error("To be implemented by concrete geometries")
+conv_func(geom::AbstractGeometry; fft=true)
+
+"""
+    boundary(geom::AbstractGeometry, x)
+
+Check if the coordinate `x` is within a region controlled by the boundary conditions of the geometry `geom`.
+"""
+boundary(geom::AbstractGeometry, x) = x -> false
 
 """
     ensurepadding!(geom::AbstractGeometry, pad::Real)
@@ -36,19 +43,9 @@ Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
 """
 ensurepadding!(geom::AbstractGeometry, pad::Real) = nothing
 
-"""
-    boundarymask(geom::AbstractGeometry)
-
-Return bool array which is `true` in regions that are controlled by the boundary conditions.
-"""
-boundarymask(geom::AbstractGeometry) = falses(size(coordinates(geom)))
-
-"""
-    applyboundary!(a::AbstractArray, geom::AbstractGeometry, mask=boundarymask(geom))
-
-Apply boundary conditions of geometry `geom` to `a`.
-"""
-applyboundary!(a::AbstractArray, geom::AbstractGeometry, mask=boundarymask(geom)) = a
+function set_zero_in_boundary(geom::AbstractGeometry, a::AbstractArray)
+    map!((v, x) -> boundary(geom, x) ? 0 : v, a, a, coordinates(geom))
+end
 
 """
     volume(geom::AbstractGeometry)
@@ -56,9 +53,7 @@ applyboundary!(a::AbstractArray, geom::AbstractGeometry, mask=boundarymask(geom)
 Return volume of domain, thereby excluding boundary regions.
 """
 function volume(geom::AbstractGeometry)
-    a = zero(coordinates(geom))
-    fill!(a, 1)
-    a[boundarymask(geom)] .= 0
+    a = map(x -> boundary(geom, x) ? zero(floattype(geom)) : one(floattype(geom)), coordinates(geom))
     integrate_func(geom)(a)
 end
 
@@ -73,17 +68,15 @@ struct PlanarGeometry{T} <: AbstractGeometry{T}
     zs::Vector{T}
     dz::T
     boundary::Symbol
-    function PlanarGeometry{T}(L::T, dz::T; boundary=:periodic) where {T<:Real}
+    function PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
+        L, dz = promote(L, dz)
         boundaries = [:periodic, :walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        zs = T.(dz/2:dz:L-dz/2)
+        zs = typeof(L).(dz/2:dz:L-dz/2)
         isinteger(1 / dz) && isinteger(L / dz) || throw(ArgumentError("dz must comply with the unit length and L"))
-        new(L, zs, dz, boundary)
+        new{typeof(L)}(L, zs, dz, boundary)
     end
 end
-
-PlanarGeometry(L::T, dz::T; kwargs...) where {T<:Real} = PlanarGeometry{T}(L, dz; kwargs...)
-PlanarGeometry(L::Real, dz::Real; kwargs...) = PlanarGeometry(promote(L, dz)...; kwargs...)
 
 coordinates(geom::PlanarGeometry) = geom.zs
 
@@ -97,6 +90,8 @@ function conv_func(geom::PlanarGeometry; fft=true)
     (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
 end
 
+boundary(geom::PlanarGeometry, z::Real) = z < 0 || z > geom.L
+
 function ensurepadding!(geom::PlanarGeometry, pad::Real)
     if abs(geom.zs[1]) >= pad || geom.boundary == :periodic
         return
@@ -106,15 +101,6 @@ function ensurepadding!(geom::PlanarGeometry, pad::Real)
     push!(geom.zs, (dz/2:dz:geom.L-dz/2)...)
     pushfirst!(geom.zs, (-pad+dz/2:dz:-dz/2)...)
     push!(geom.zs, ((dz/2:dz:pad-dz/2) .+ geom.L)...)
-end
-
-boundarymask(geom::PlanarGeometry) = geom.zs .< 0 .|| geom.zs .> geom.L
-
-function applyboundary!(a::AbstractVector, geom::PlanarGeometry, mask=boundarymask(geom))
-    if geom.boundary == :walls
-        a[mask] .= [zero(eltype(a))]
-    end
-    a
 end
 
 """
@@ -129,18 +115,16 @@ struct SphericalGeometry{T} <: AbstractGeometry{T}
     rs::Vector{T}
     dr::T
     boundary::Symbol
-    function SphericalGeometry{T}(R::T, dr::T, Rsolute::T=1; boundary=:walls) where {T<:Real}
+    function SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
+        R, dr, Rsolute = promote(R, dr, Rsolute)
         Rsolute >= 1 || throw(ArgumentError("Rsolute must be ≥ 1"))
         boundaries = [:walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = T.(Rsolute:dr:R+Rsolute)
+        rs = typeof(R).(Rsolute:dr:R+Rsolute)
         Rsolute + 1 ∈ rs && R + Rsolute ∈ rs || throw(ArgumentError("dr must comply with the unit length and R"))
-        new(R, Rsolute, rs, dr, boundary)
+        new{typeof(R)}(R, Rsolute, rs, dr, boundary)
     end
 end
-
-SphericalGeometry(R::T, dr::T, Rsolute::T; kwargs...) where {T<:Real} = SphericalGeometry{T}(R, dr, Rsolute; kwargs...)
-SphericalGeometry(R::Real, dr::Real, Rsolute::Real; kwargs...) = SphericalGeometry(promote(R, dr, Rsolute)...; kwargs...)
 
 coordinates(geom::SphericalGeometry) = geom.rs
 
@@ -156,6 +140,8 @@ function conv_func(geom::SphericalGeometry; fft=true)
     (f, g) -> convradial(f, g, rs; fft, convplan)
 end
 
+boundary(geom::SphericalGeometry, r::Real) = r < geom.Rsolute || r > geom.Rsolute + geom.R
+
 function ensurepadding!(geom::SphericalGeometry, pad::Real)
     if abs(geom.Rsolute - geom.rs[1]) >= pad
         return
@@ -165,11 +151,4 @@ function ensurepadding!(geom::SphericalGeometry, pad::Real)
     push!(geom.rs, ((0:dr:geom.R) .+ geom.Rsolute)...)
     pushfirst!(geom.rs, ((-pad:dr:-dr) .+ geom.Rsolute)...)
     push!(geom.rs, ((dr:dr:pad) .+ geom.Rsolute .+ geom.R)...)
-end
-
-boundarymask(geom::SphericalGeometry) = geom.rs .< geom.Rsolute .|| geom.rs .> geom.Rsolute + geom.R
-
-function applyboundary!(a::AbstractVector, geom::SphericalGeometry, mask=boundarymask(geom))
-    a[mask] .= [zero(eltype(a))]
-    a
 end

@@ -33,11 +33,12 @@ function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:A
     dx .* result
 end
 
-struct Convplan{P<:FFTW.Plan,Vc<:Vector{<:Complex},Vr<:Vector{<:AbstractFloat}}
-    rfftP::P
-    fftbuffer1::Vc
-    fftbuffer2::Vc
-    resultbuffer::Vr
+struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,Vc<:Vector{<:Complex},Vr<:Vector{<:AbstractFloat}}
+    rfftP::P1
+    irfftP::P2
+    f̃::Vc
+    g̃::Vc
+    result::Vr
 end
 
 """
@@ -49,9 +50,10 @@ See also [`conv1d_fft`](@ref).
 """
 function plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
     rfftP = plan_rfft(f)
-    fftbuffer = Vector{complex(eltype(f))}(undef, div(length(f), 2) + 1)
-    resultbuffer = similar(f)
-    Convplan(rfftP, similar(fftbuffer), similar(fftbuffer), resultbuffer)
+    irfftP = plan_irfft(rfft(f), length(f))
+    f̃ = Vector{complex(eltype(f))}(undef, length(f) ÷ 2 + 1)
+    result = similar(f)
+    Convplan(rfftP, irfftP, similar(f̃), similar(f̃), result)
 end
 
 """
@@ -65,12 +67,12 @@ A `convplan` can be provided for performance to plan the real FFT and preallocat
 See also [`plan_conv1d_fft`](@ref).
 """
 function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=plan_conv1d_fft(f))
-    mul!(convplan.fftbuffer1, convplan.rfftP, f)
-    mul!(convplan.fftbuffer2, convplan.rfftP, g)
-    convplan.fftbuffer1 .*= convplan.fftbuffer2
-    ldiv!(convplan.resultbuffer, convplan.rfftP, convplan.fftbuffer1)
-    convplan.resultbuffer .*= dx
-    epstozero!(convplan.resultbuffer)
+    mul!(convplan.f̃, convplan.rfftP, f)
+    mul!(convplan.g̃, convplan.rfftP, g)
+    convplan.f̃ .*= convplan.g̃
+    mul!(convplan.result, convplan.irfftP, convplan.f̃)
+    convplan.result .*= dx
+    epstozero!(convplan.result)
 end
 
 """
