@@ -24,7 +24,7 @@ Pages = ["geometries.jl"]
 ## Functionals
 
 !!! note
-    Constructors of functionals might add padding to the coordinates of the provided geometry.
+    Constructors of functionals might modify the provided geometry (e.g. to add padding at the boundary).
     Therefore, use [`coordinates(geom)`](@ref) only after the construction of a functional with the geometry `geom`.
 
 ```@autodocs
@@ -33,7 +33,7 @@ Private = false
 Pages = ["functionals.jl"]
 ```
 
-### Fundamental measure theory
+### Fundamental measure theory (FMT)
 
 ```@autodocs
 Modules = [ClassicalDFT]

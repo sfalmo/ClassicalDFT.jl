@@ -1,6 +1,25 @@
 # Examples
 
-## Hard spheres within planar hard walls
+## Hard rods between hard walls
+
+```@example
+using Plots
+using ClassicalDFT
+
+L = 10
+dx = 0.01
+geom = OneDimensionalGeometry(L, dx; boundary=:walls)
+functional = PercusFunctional(geom)
+Vext(z) = 0
+T, μ = 1.0, 2.0
+ρ = solve(functional; Vext, T, μ)
+plot(coordinates(geom), ρ, label="ρ(x)")
+savefig("HR_walls.svg"); nothing # hide
+```
+
+![](HR_walls.svg)
+
+## Hard spheres between planar hard walls
 
 ```@example
 using Plots
@@ -9,12 +28,15 @@ using ClassicalDFT
 L = 10
 dz = 0.01
 geom = PlanarGeometry(L, dz; boundary=:walls)
-functional = RosenfeldFMTFunctional(geom)
+functional = RosenfeldFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 3.0
 ρ = solve(functional; Vext, T, μ)
 plot(coordinates(geom), ρ, label="ρ(z)")
+savefig("HS_walls.svg"); nothing # hide
 ```
+
+![](HS_walls.svg)
 
 ## Hard spheres in a hard spherical shell
 
@@ -26,16 +48,21 @@ R = 10
 dr = 0.01
 Rsolute = 2
 geom = SphericalGeometry(R, dr, Rsolute)
-functional = RosenfeldFMTFunctional(geom)
+functional = RosenfeldFunctional(geom)
 Vext(r) = 0
 T, μ = 1.0, 3.0
 ρ = solve(functional; Vext, T, μ)
 plot(coordinates(geom), ρ, label="ρ(r)")
+savefig("HS_spherical.svg"); nothing # hide
 ```
 
-## Mean-field description of Lennard-Jones fluid in planar geometry
+![](HS_spherical.svg)
+
+## Lennard-Jones fluid in planar geometry
 
 ### Hard-wall confinement
+
+To monitor the progress of the minimization, [`PrintCallback`](@ref) is used in the following.
 
 ```@example
 using Plots
@@ -44,12 +71,16 @@ using ClassicalDFT
 L = 10
 dz = 0.01
 geom = PlanarGeometry(L, dz; boundary=:walls)
-functional = CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
+functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 Vext(z) = 0
 T, μ = 1.5, 1.0
-ρ = solve(functional; Vext, T, μ)
+callbacks = [PrintCallback(["iteration", "‖Δρ‖"]; every=10)]
+ρ = solve(functional; Vext, T, μ, callbacks)
 plot(coordinates(geom), ρ, label="ρ(z)")
+savefig("LJ_walls.svg"); nothing # hide
 ```
+
+![](LJ_walls.svg)
 
 ### Liquid-gas coexistence
 
@@ -64,7 +95,10 @@ Vext(x) = 0
 ρ_init(x) = x < L/4 || x > 3*L/4 ? 1 : 0
 ρ̄ = 0.3
 T = 0.9
-functional = CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
+functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 ρ = solve(functional; Vext, T, ρ̄, ρ_init)
 plot(coordinates(geom), ρ, label="ρ(z)")
+savefig("LJ_coex.svg"); nothing # hide
 ```
+
+![](LJ_coex.svg)

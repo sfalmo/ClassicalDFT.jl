@@ -40,8 +40,7 @@ struct LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:Abst
     geom::Geom
     ϕ::A
     function LennardJonesMeanFieldFunctional(geom::PlanarGeometry; rcut::Real=2.5)
-        ensurepadding!(geom, rcut)
-        # ϕ_att(|r⃗|) integrated out over x and y
+        ensure_padding!(geom, rcut)
         ϕ_func(z) = _ϕ_att_integratedout(z, rcut)
         zs = geom.zs .- geom.zs[1]
         ϕ = floattype(geom).(ϕ_func.(zs))
@@ -49,9 +48,8 @@ struct LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:Abst
         new{floattype(geom),typeof(geom),typeof(ϕ)}(geom, ϕ)
     end
     function LennardJonesMeanFieldFunctional(geom::SphericalGeometry; rcut::Real=2.5)
-        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional in spherical geometry is only valid if the solute is large enough"))
-        ensurepadding!(geom, rcut)
-        # ϕ_att(|r⃗|) integrated out over x and y
+        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional in spherical geometry is only valid if rcut ≤ Rsolute"))
+        ensure_padding!(geom, rcut)
         ϕ_func(r) = _ϕ_att_integratedout(r, rcut)
         rs = geom.rs .- geom.rs[1]
         ϕ = ϕ_func.(rs)
@@ -61,6 +59,7 @@ struct LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:Abst
 end
 
 function _ϕ_att_integratedout(r, rcut)
+    # ϕ_att(|r⃗|) integrated out in planar or spherical symmetry
     rmin = 2^(1 / 6)
     if r <= rmin
         return π * (r^2 - rmin^2 + 0.8 * (rmin^-10 - rcut^-10) - 2 * (rmin^-4 - rcut^-4))

@@ -12,7 +12,7 @@ Update the density profile `ρ` according to the solve method `solver` with give
 
 See also [`solve`](@ref).
 """
-update!(ρ::AbstractArray, solver::AbstractSolver, Δρ::AbstractArray) = error("To be implemented by concrete solver")
+update!(ρ::AbstractArray, solver::AbstractSolver, Δρ::AbstractArray) = error("to be implemented by concrete solver")
 
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
@@ -33,73 +33,73 @@ Specify either `μ` or `ρ̄` as a keyword argument.
 # Arguments
 - `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
 - `T::Real=1.0`: Temperature
-- `μ::Union{Number, Missing}`: Chemical potential
-- `ρ̄::Union{Number, Missing}`: Mean density
+- `μ::Union{Number, Missing}=missing`: Chemical potential
+- `ρ̄::Union{Number, Missing}=missing`: Mean density
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
-- `tol::Real=1e-5`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
-- `maxiter::Integer=1000`: Maximum number of iterations
+- `tol::Real=max(1e-8, eps(100*one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
+- `maxiter::Integer=10000`: Maximum number of iterations
 - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=1e-5, maxiter::Integer=1000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=max(1e-8, eps(100*one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
-        error("Provide a value for either μ or ρ̄")
+        error("provide a value for either μ or ρ̄")
     end
     if !ismissing(μ) && !ismissing(ρ̄)
-        error("Specify only one of μ or ρ̄")
+        error("specify only one of μ or ρ̄")
     end
     geom = functional.geom
     Vext = floattype(functional).(Vext_init(Vext, geom))
     ρ = floattype(functional).(ρ_init.(coordinates(geom)))
     c₁ = c₁_func(functional)
-    set_zero_in_boundary(geom, ρ)
+    boundary_to_zero!(ρ, geom)
     integrate = integrate_func(geom)
-    for callback in callbacks
-        init(callback)
-    end
+    @info "starting iteration"
     iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
 end
 
 function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    μ_fix = μ
+    ρ̄_fix = ρ̄
     geom = functional.geom
     ρEL = zero(ρ)
     Δρ = zero(ρ)
     c₁buf = zero(ρ)
     V = volume(geom)
     βVext = Vext ./ T
-    βμ = μ / T
+    βμ_fix = μ_fix / T
+    foreach(init, callbacks)
     i = 0
-    @info "Starting iteration"
     while true
         c₁buf .= c₁(ρ, T)
         ρEL .= exp.(c₁buf .- βVext)
-        if !ismissing(μ)
-            A = exp(βμ)
+        if !ismissing(μ_fix)
+            A = exp(βμ_fix)
         end
-        if !ismissing(ρ̄)
-            A = ρ̄ * V / integrate(ρEL)
+        if !ismissing(ρ̄_fix)
+            A = ρ̄_fix * V / integrate(ρEL)
         end
         ρEL .*= A
         Δρ .= ρEL .- ρ
-        set_zero_in_boundary(geom, Δρ)
+        μ = T * log(A)
+        boundary_to_zero!(Δρ, geom)
         update!(ρ, solver, Δρ)
-        set_zero_in_boundary(geom, ρ)
+        boundary_to_zero!(ρ, geom)
         clamp!(ρ, 0, Inf)
+        ρ̄ = integrate(ρ) / V
         Δρabsmax = norm(Δρ, Inf)
         if !isempty(callbacks)
-            callbackArgs = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
-            for callback in callbacks
-                callback(callbackArgs)
-            end
+            callback_args = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
+            foreach(callback -> callback(callback_args), callbacks)
         end
         if Δρabsmax < tol
-            @info "Solver converged after $(i) iterations (‖Δρ‖ = $(Δρabsmax))"
+            @info "converged after $(i) iterations (‖Δρ‖ = $(Δρabsmax))"
             return ρ
         end
         i += 1
         if !isfinite(Δρabsmax) || i >= maxiter
-            @error "Solver did not converge after $(i) iterations (‖Δρ‖ = $(Δρabsmax) > $(tol))"
+            @error "did not converge after $(i) iterations (‖Δρ‖ = $(Δρabsmax) > $(tol))"
             return nothing
         end
     end

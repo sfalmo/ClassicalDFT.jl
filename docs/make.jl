@@ -1,5 +1,8 @@
 using Documenter, ClassicalDFT
 
+# for precompilation of extensions
+using Plots
+
 ENV["GKSwstype"] = "100"  # To avoid warnings due to Plots backend
 
 makedocs(

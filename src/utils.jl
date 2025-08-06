@@ -2,7 +2,7 @@ using FFTW
 using LinearAlgebra
 using StaticArrays
 
-dirac(x, dx) = x == 1 ? 1 / dx : 0
+dirac(x, dx) = x ≈ 0 ? 1 / dx : 0
 
 function heaviside(x, x0=0.5)
     if x == 0
@@ -14,8 +14,12 @@ function heaviside(x, x0=0.5)
     return 0.0
 end
 
-function epstozero!(a, epsval=eps(10 * norm(a, Inf)))
-    replace!(x -> abs(x) < epsval ? 0 : x, a)
+function eps_to_zero!(a, epsval=eps(10 * norm(a, Inf)))
+    replace!(x -> abs(x) > epsval ? x : zero(x), a)
+end
+
+function notfinite_to_zero!(a)
+    replace!(x -> all(isfinite, x) ? x : zero(x), a)
 end
 
 """
@@ -44,14 +48,14 @@ end
 """
     plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
 
-Plan a one-dimensional FFT convolution, i.e. plan the real FFT and preallocate buffers.
+Plan a one-dimensional FFT convolution, i.e. plan `rfft` and `irfft` and preallocate buffers.
 
 See also [`conv1d_fft`](@ref).
 """
 function plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
     rfftP = plan_rfft(f)
-    irfftP = plan_irfft(rfft(f), length(f))
     f̃ = Vector{complex(eltype(f))}(undef, length(f) ÷ 2 + 1)
+    irfftP = plan_irfft(f̃, length(f))
     result = similar(f)
     Convplan(rfftP, irfftP, similar(f̃), similar(f̃), result)
 end
@@ -62,7 +66,7 @@ end
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
 `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
-A `convplan` can be provided for performance to plan the real FFT and preallocate buffers.
+For performance, a `convplan` can be provided.
 
 See also [`plan_conv1d_fft`](@ref).
 """
@@ -72,7 +76,7 @@ function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:Abst
     convplan.f̃ .*= convplan.g̃
     mul!(convplan.result, convplan.irfftP, convplan.f̃)
     convplan.result .*= dx
-    epstozero!(convplan.result)
+    eps_to_zero!(convplan.result)
 end
 
 """
@@ -177,5 +181,5 @@ function convradial_native(f::AbstractVector{<:AbstractFloat}, g::AbstractVector
     dr = rs[2] - rs[1]
     ks = rfftfreq(2 * (length(f) - 1), float(1 / dr))
     result = ifftradial_native(fftradial_native(f, rs) .* fftradial_native(g, rs), ks)
-    epstozero!(result)
+    eps_to_zero!(result)
 end

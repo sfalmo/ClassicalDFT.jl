@@ -3,20 +3,28 @@ module ClassicalDFTPlotsExt
 using Plots: Plots, plot, plot!, gui
 using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackArgs, coordinates
 
-Plots.plot(geom::AbstractGeometry, a::AbstractArray, args...; kwargs...) = plot(coordinates(geom), a, args...; kwargs...)
+function Plots.plot(geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)
+    plot(coordinates(geom), a, args...; kwargs...)
+end
 
-Plots.plot!(p::Plots.Plot, geom::AbstractGeometry, a::AbstractArray, args...; kwargs...) = plot!(p, coordinates(geom), a, args...; kwargs...)
+function Plots.plot!(p::Plots.Plot, geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)
+    plot!(p, coordinates(geom), a, args...; kwargs...)
+end
 
 struct PlotCallback <: AbstractCallback
     every::Int
+    plot_kwargs
 end
 
-function ClassicalDFT.PlotCallback(; every::Int=1)
-    PlotCallback(every)
+function ClassicalDFT.PlotCallback(; every::Int=1, plot_kwargs...)
+    PlotCallback(every, plot_kwargs)
 end
 
 function (callback::PlotCallback)(args::CallbackArgs)
-    plot(args.functional.geom, args.ρ)
+    if args.iteration % callback.every != 0
+        return
+    end
+    plot(args.functional.geom, args.ρ; callback.plot_kwargs...)
     gui()
 end
 

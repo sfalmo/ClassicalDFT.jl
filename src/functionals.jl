@@ -34,7 +34,7 @@ The returned function has the following signature:
 
     Fexc(ρ::AbstractArray, T::Real=1)::Real
 """
-Fexc_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
+Fexc_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
     c₁_func(functional::AbstractFunctional)
@@ -45,7 +45,7 @@ The returned function has the following signature:
 
     c₁(ρ::AbstractArray, T::Real=1)::AbstractArray
 """
-c₁_func(functional::AbstractFunctional) = error("To be implemented by concrete functionals")
+c₁_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
     CompositeFunctional(geom::AbstractGeometry, functionals...)
@@ -60,10 +60,10 @@ Custom keyword arguments can be passed by providing a `NamedTuple` that contains
 # Examples
 ```julia
 # Pass only the type of the functional to use default keyword arguments
-CompositeFunctional(geom, RosenfeldFMTFunctional, LennardJonesMeanFieldFunctional)
+CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 
 # Pass a NamedTuple to provide custom keyword arguments
-CompositeFunctional(geom, RosenfeldFMTFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
+CompositeFunctional(geom, RosenfeldFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
 ```
 """
 struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctional{T,Geom}
