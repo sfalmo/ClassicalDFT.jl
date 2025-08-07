@@ -11,7 +11,7 @@ include("minimization.jl")
 
 export OneDimensionalGeometry,
     PlanarGeometry, SphericalGeometry,
-    coordinates
+    total_dims, coordinates
 export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,

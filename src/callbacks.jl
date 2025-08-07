@@ -36,7 +36,7 @@ struct PrintCallback <: AbstractCallback
     print_funcs::Dict{<:String,Function}
     every::Int
     io::Union{<:IO,Nothing}
-    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖Δρ‖"]; every::Int=10, io::Union{<:IO,Nothing}=nothing)
+    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖Δρ‖"]; every::Int=10, io::IO=stdout)
         print_funcs = Dict(
             "iteration" => args -> args.iteration,
             "‖Δρ‖" => args -> args.Δρabsmax,
@@ -45,7 +45,7 @@ struct PrintCallback <: AbstractCallback
             "ρ̄" => args -> args.ρ̄,
         )
         quantities ⊆ keys(print_funcs) || throw(ArgumentError("quantities must be ⊆ $(keys(print_funcs))"))
-        new(quantities, print_funcs, every, io)
+        new(quantities, print_funcs, every, io === stdout ? nothing : io)
     end
 end
 

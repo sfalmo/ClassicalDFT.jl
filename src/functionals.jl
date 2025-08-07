@@ -18,10 +18,11 @@ The returned function has the following signature:
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(functional.geom)
+    idplusext = zero(coordinates(functional.geom))
     function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)
-        idplusext = T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
+        idplusext .= T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
         replace!(idplusext, NaN => 0.0)
-        Fexc(ρ, T) .+ integrate(idplusext)
+        Fexc(ρ, T) + integrate(idplusext)
     end
 end
 
@@ -68,6 +69,7 @@ CompositeFunctional(geom, RosenfeldFunctional, (LennardJonesMeanFieldFunctional,
 """
 struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctional{T,Geom}
     geom::Geom
+    σ::T
     functionals::Vector{<:AbstractFunctional{T,Geom}}
     function CompositeFunctional(geom::AbstractGeometry, functionals...)
         functionals = [typeof(f) <: NamedTuple ? f : (f,) for f in functionals]
@@ -75,7 +77,9 @@ struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctio
         [f(geom; kwargs...) for (f, kwargs...) in functionals]
         # Reconstruct the functionals with the padded geometry
         funcs = [f(geom; kwargs...) for (f, kwargs...) in functionals]
-        new{floattype(geom),typeof(geom)}(geom, funcs)
+        σs = [f.σ for f in funcs]
+        all(σ -> σ ≈ σs[1], σs) || throw(ArgumentError("particle sizes σ should be equal"))
+        new{floattype(geom),typeof(geom)}(geom, σs[1], funcs)
     end
 end
 

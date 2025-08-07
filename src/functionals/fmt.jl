@@ -2,7 +2,7 @@ using LinearAlgebra
 using StaticArrays
 
 """
-Abstract base class for functionals that describe hard core systems with fundamental measure theory (FMT).
+Abstract base class for functionals that describe hard-core systems with fundamental measure theory (FMT).
 
 The excess free energy possesses the general form
 
@@ -38,12 +38,10 @@ function c₁_func(functional::AbstractFMTFunctional)
     n⃗ = deepcopy(weights.ω⃗)
     ∂ϕ_∂n = deepcopy(n)
     ∂ϕ_∂n⃗ = deepcopy(n⃗)
-    epssafe = eps(100.0)
     result = zero(coordinates(functional.geom))
     function c₁(ρ::AbstractArray, T::Real=1)
         result .= 0
         weighted_densities!(n, n⃗, weights, conv, ρ)
-        clamp!(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
         dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional, n, n⃗)
         for a in keys(∂ϕ_∂n)
             notfinite_to_zero!(∂ϕ_∂n[a])
@@ -59,7 +57,7 @@ end
 
 struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},S,A⃗<:AbstractArray{<:SVector{S,T}}}
     geom::Geom
-    R::T  # radius of hard particle
+    σ::T  # size of hard particle
     ω::Dict{Int,A}  # scalar weigth functions
     ω⃗::Dict{Int,A⃗}  # vectorial weight functions
     linindep_keys_scalar::Vector{Int}  # keys of linearly independent scalar weight functions
@@ -68,16 +66,18 @@ struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},S,A⃗<:
     δn⃗_δρ::Dict{Int,A⃗}  # functional derivatives of vectorial weighted densities
 end
 
-function FMTWeights(geom::OneDimensionalGeometry; R=0.5)
+function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
     # The following function constructs the Percus weights.
     # Note that the 1D Percus functional also follows the formal structure of FMT.
+    σ = floattype(geom)(σ)
+    R = σ / 2
     xs = geom.xs .- geom.xs[1] # correct possible offset
     dx = geom.dx
     # The Dirac distribution in ω[2] is scary, so be on the safe side
     isinteger(R / dx) || throw(ArgumentError("dx must comply with R"))
     ω = Dict{Int,Vector{floattype(geom)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
-    # We keep the index conventions of usual FMT functionals, hence 3 is the "volume" weight and 2 is the "area" weight
+    # We keep the index conventions of usual FMT functionals, hence ω[3] is the "volume" weight and ω[2] is the "area" weight
     ω_funcs = Dict(
         2 => x -> 0.5 * dirac(R - x, dx),
         3 => x -> heaviside(R - x)
@@ -90,10 +90,12 @@ function FMTWeights(geom::OneDimensionalGeometry; R=0.5)
     linindep_keys_vectorial = Int[]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)()
-    FMTWeights(geom, R, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::PlanarGeometry; R=0.5)
+function FMTWeights(geom::PlanarGeometry; σ::Real=1)
+    σ = floattype(geom)(σ)
+    R = σ / 2
     zs = geom.zs .- geom.zs[1] # correct possible offset
     dz = geom.dz
     isinteger(R / dz) || @warn "non-optimal grid spacing dz=$dz for R=$R"
@@ -121,13 +123,15 @@ function FMTWeights(geom::PlanarGeometry; R=0.5)
     ω⃗[1] = deepcopy(ω⃗[2])
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    weights = FMTWeights(geom, R, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
     fill_lindep!(ω, ω⃗, weights)
     fill_lindep!(δn_δρ, δn⃗_δρ, weights)
     weights
 end
 
-function FMTWeights(geom::SphericalGeometry; R=0.5)
+function FMTWeights(geom::SphericalGeometry; σ::Real=1)
+    σ = floattype(geom)(σ)
+    R = σ / 2
     rs = geom.rs .- geom.rs[1] # correct possible offset
     dr = geom.dr
     isinteger(R / dr) || @warn "non-optimal grid spacing dr=$dr for R=$R"
@@ -158,13 +162,13 @@ function FMTWeights(geom::SphericalGeometry; R=0.5)
     δn_δρ = deepcopy(ω)
     # Take care of the sign flips of the vectorial components (see above)
     δn⃗_δρ = typeof(ω⃗)(a => map(x -> [-x[1], x[2]], v) for (a, v) in ω⃗)
-    weights = FMTWeights(geom, R, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
     fill_lindep!(ω, ω⃗, weights)
     fill_lindep!(δn_δρ, δn⃗_δρ, weights)
     weights
 end
 
-function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray)
+function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(weights.geom))))
     ω = weights.ω
     ω⃗ = weights.ω⃗
     for a in weights.linindep_keys_scalar
@@ -173,15 +177,14 @@ function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Fun
     for a in weights.linindep_keys_vectorial
         n⃗[a] .= conv(ρ, ω⃗[a])
     end
+    clamp!(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
     fill_lindep!(n, n⃗, weights)
 end
 
-fill_lindep!(s, v⃗, weights::FMTWeights) = error("`fill_lindep!` must be implemented for the given geometry")
-
 fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:OneDimensionalGeometry}) = s, v⃗
 
-function fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:Union{<:PlanarGeometry,<:SphericalGeometry}})
-    R = weights.R
+function fill_lindep!(s, v⃗, weights::FMTWeights)
+    R = weights.σ / 2
     s[0] .= s[2] ./ (4π * R^2)
     s[1] .= s[2] ./ (4π * R)
     v⃗[1] .= v⃗[2] ./ (4π * R)
@@ -192,20 +195,21 @@ macro generate_fmt_struct(fmt_type, allowed_geoms...)
     quote
         struct $fmt_type{T<:Real,Geom<:AbstractGeometry{T},Weights<:FMTWeights{T,Geom}} <: AbstractFMTFunctional{T,Geom}
             geom::Geom
+            σ::T
             weights::Weights
-            function $fmt_type(geom::Union{$(allowed_geoms...)}; R::Real=0.5)
-                ensure_padding!(geom, 2R)
-                weights = FMTWeights(geom; R)
-                new{floattype(geom),typeof(geom),typeof(weights)}(geom, weights)
+            function $fmt_type(geom::Union{$(allowed_geoms...)}; σ::Real=1)
+                ensure_padding!(geom, σ)
+                weights = FMTWeights(geom; σ)
+                new{floattype(geom),typeof(geom),typeof(weights)}(geom, σ, weights)
             end
         end
     end
 end
 
 """
-    PercusFunctional(geom::OneDimensionalGeometry; R::Real=0.5)
+    PercusFunctional(geom::OneDimensionalGeometry; σ::Real=1)
 
-Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976)] for hard rods with size `2R` in the one-dimensional geometry `geom`.
+Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976)] for hard rods with size `σ` in the one-dimensional geometry `geom`.
 """
 @generate_fmt_struct(PercusFunctional, OneDimensionalGeometry)
 
@@ -219,9 +223,9 @@ function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::PercusFunctional, n, n⃗)
 end
 
 """
-    RosenfeldFunctional(geom::AbstractGeometry; R::Real=0.5)
+    RosenfeldFunctional(geom::AbstractGeometry; σ::Real=1)
 
-Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with radius `R` in the geometry `geom`.
+Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
 @generate_fmt_struct(RosenfeldFunctional, PlanarGeometry, SphericalGeometry)
@@ -246,9 +250,9 @@ function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::RosenfeldFunctional, n, n�
 end
 
 """
-    WhiteBearFunctional(geom::AbstractGeometry; R::Real=0.5)
+    WhiteBearFunctional(geom::AbstractGeometry; σ::Real=1)
 
-Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with radius `R` in the geometry `geom`.
+Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
 @generate_fmt_struct(WhiteBearFunctional, PlanarGeometry, SphericalGeometry)
 
@@ -272,9 +276,9 @@ function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::WhiteBearFunctional, n, n�
 end
 
 """
-    WhiteBearMkIIFunctional(geom::AbstractGeometry; R::Real=0.5)
+    WhiteBearMkIIFunctional(geom::AbstractGeometry; σ::Real=1)
 
-Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with radius `R` in the geometry `geom`.
+Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with radius `σ` in the geometry `geom`.
 """
 @generate_fmt_struct(WhiteBearMkIIFunctional, PlanarGeometry, SphericalGeometry)
 

@@ -7,6 +7,14 @@ floattype(::Type{<:AbstractGeometry{T}}) where {T} = T
 floattype(geom::AbstractGeometry) = floattype(typeof(geom))
 
 """
+    total_dims(geom::AbstractGeometry)
+
+Return the number of dimensions of the underlying geometry.
+"""
+total_dims(geom::AbstractGeometry)
+
+
+"""
     coordinates(geom::AbstractGeometry)
 
 Return an array with the coordinates of `geom`.
@@ -50,7 +58,7 @@ end
 """
     volume(geom::AbstractGeometry)
 
-Return volume of domain, thereby excluding boundary regions.
+Return the volume of the domain, thereby excluding boundary regions.
 """
 function volume(geom::AbstractGeometry)
     a = ones(floattype(geom), size(coordinates(geom)))
@@ -82,6 +90,8 @@ struct OneDimensionalGeometry{T} <: AbstractGeometry{T}
     end
 end
 
+total_dims(geom::OneDimensionalGeometry) = 1
+
 coordinates(geom::OneDimensionalGeometry) = geom.xs
 
 function integrate_func(geom::OneDimensionalGeometry)
@@ -108,8 +118,8 @@ end
 """
     PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
 
-Construct a planar coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
-All quantities are assumed to depend only on the direction ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
+Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+All quantities are assumed to depend only on the coordinate ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
 """
 struct PlanarGeometry{T} <: AbstractGeometry{T}
     L::T
@@ -125,6 +135,8 @@ struct PlanarGeometry{T} <: AbstractGeometry{T}
         new{typeof(L)}(L, zs, dz, boundary)
     end
 end
+
+total_dims(geom::PlanarGeometry) = 3
 
 coordinates(geom::PlanarGeometry) = geom.zs
 
@@ -152,8 +164,8 @@ end
 """
     SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
 
-Construct a spherical coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
-All quantities are assumed to depend only on the radial distance ``r`` and to be integrated out over the solid angle ``\\Omega``.
+Construct a spherical three-dimensional coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
+All quantities are assumed to depend only on the radial coordinate ``r`` and to be integrated out over the solid angle ``\\Omega``.
 """
 struct SphericalGeometry{T} <: AbstractGeometry{T}
     R::T
@@ -171,6 +183,8 @@ struct SphericalGeometry{T} <: AbstractGeometry{T}
         new{typeof(R)}(R, Rsolute, rs, dr, boundary)
     end
 end
+
+total_dims(geom::SphericalGeometry) = 3
 
 coordinates(geom::SphericalGeometry) = geom.rs
 

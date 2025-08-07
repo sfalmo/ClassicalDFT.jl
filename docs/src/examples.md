@@ -2,6 +2,8 @@
 
 ## Hard rods between hard walls
 
+Hard rods in 1D can be solved exactly using the [`PercusFunctional`](@ref).
+
 ```@example
 using Plots
 using ClassicalDFT
@@ -20,6 +22,8 @@ savefig("HR_walls.svg"); nothing # hide
 ![](HR_walls.svg)
 
 ## Hard spheres between planar hard walls
+
+For hard spheres in 3D (and in reduced geometries such as [`PlanarGeometry`](@ref)), FMT functionals such as the [`RosenfeldFunctional`](@ref) can be employed.
 
 ```@example
 using Plots
@@ -40,6 +44,8 @@ savefig("HS_walls.svg"); nothing # hide
 
 ## Hard spheres in a hard spherical shell
 
+The same setup can be used in [`SphericalGeometry`](@ref) to describe the behavior around a solute.
+
 ```@example
 using Plots
 using ClassicalDFT
@@ -59,6 +65,8 @@ savefig("HS_spherical.svg"); nothing # hide
 ![](HS_spherical.svg)
 
 ## Lennard-Jones fluid in planar geometry
+
+The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional and the [`LennardJonesMeanFieldFunctional`](@ref), which treats the attractive part of the interparticle pair potential.
 
 ### Hard-wall confinement
 
@@ -83,6 +91,9 @@ savefig("LJ_walls.svg"); nothing # hide
 ![](LJ_walls.svg)
 
 ### Liquid-gas coexistence
+
+Instead of the chemical potential, it is also possible to fix the mean density `ρ̄`.
+This is used in the following to predict liquid-gas coexistence.
 
 ```@example
 using Plots

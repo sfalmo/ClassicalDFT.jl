@@ -6,7 +6,7 @@ end
 Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 
 """
-    update!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray)
+    update!(ρ::AbstractArray, solver::AbstractSolver, Δρ::AbstractArray)
 
 Update the density profile `ρ` according to the solve method `solver` with given difference `Δρ` of right and left hand side of the Euler-Lagrange equation.
 
@@ -36,13 +36,13 @@ Specify either `μ` or `ρ̄` as a keyword argument.
 - `μ::Union{Number, Missing}=missing`: Chemical potential
 - `ρ̄::Union{Number, Missing}=missing`: Mean density
 - `solver::AbstractSolver=PicardIterationSolver()`: Solve method
-- `tol::Real=max(1e-8, eps(100*one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
+- `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
 - `maxiter::Integer=10000`: Maximum number of iterations
 - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=max(1e-8, eps(100*one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
@@ -60,21 +60,20 @@ function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Functio
 end
 
 function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
-    μ_fix = μ
-    ρ̄_fix = ρ̄
     geom = functional.geom
+    d = total_dims(geom)
+    σ = functional.σ
     ρEL = zero(ρ)
     Δρ = zero(ρ)
-    c₁buf = zero(ρ)
     V = volume(geom)
     βVext = Vext ./ T
-    βμ_fix = μ_fix / T
+    βμ_fix = μ / T
+    ρ̄_fix = ρ̄
     foreach(init, callbacks)
     i = 0
     while true
-        c₁buf .= c₁(ρ, T)
-        ρEL .= exp.(c₁buf .- βVext)
-        if !ismissing(μ_fix)
+        ρEL .= exp.(c₁(ρ, T) .- βVext) ./ σ^d
+        if !ismissing(βμ_fix)
             A = exp(βμ_fix)
         end
         if !ismissing(ρ̄_fix)
@@ -116,7 +115,7 @@ One iteration step has the form
 
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
-If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\rho_\\mathrm{EL} - \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, especially during the first few iterations.
+If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, especially during the first few iterations.
 """
 struct PicardIterationSolver{T<:Real} <: AbstractSolver
     α::T
