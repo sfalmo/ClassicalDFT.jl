@@ -33,18 +33,20 @@ using Test
     end
 
     for system in [Percus, Rosenfeld, LJ]
-        σ1 = 1.0
-        geom1, ρ1 = system(σ1)
-        σ2 = 0.5
-        geom2, ρ2 = system(σ2)
+        @testset "$system" begin
+            σ1 = 1.0
+            geom1, ρ1 = system(σ1)
+            σ2 = 0.5
+            geom2, ρ2 = system(σ2)
 
-        atol = 1e-7
-        # unscaled coordinates and densities should not be equal
-        @test_broken all(coordinates(geom1) .≈ coordinates(geom2))
-        @test_broken maximum(abs, ρ1 .- ρ2) < atol
-        d = total_dims(geom1)
-        # scaled coordinates and densities should be equal
-        @test all(coordinates(geom1) ./ σ1 .≈ coordinates(geom2) ./ σ2)
-        @test maximum(abs, ρ1 .* σ1^d .- ρ2 .* σ2^d) < atol
+            atol = 1e-7
+            # unscaled coordinates and densities should not be equal
+            @test_broken all(coordinates(geom1) .≈ coordinates(geom2))
+            @test_broken maximum(abs, ρ1 .- ρ2) < atol
+            d = total_dims(geom1)
+            # scaled coordinates and densities should be equal
+            @test all(coordinates(geom1) ./ σ1 .≈ coordinates(geom2) ./ σ2)
+            @test maximum(abs, ρ1 .* σ1^d .- ρ2 .* σ2^d) < atol
+        end
     end
 end

@@ -1,5 +1,5 @@
 """
-Abstract base class for mean-field functionals.
+Class of mean-field functionals.
 
 The excess free energy is given by
 
@@ -7,26 +7,41 @@ The excess free energy is given by
 
 where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field approximation.
 
-Subclasses can differ in the form of ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)``.
+See also [`LennardJonesMeanFieldFunctional`](@ref).
 """
-abstract type AbstractMeanFieldFunctional{T,Geom} <: AbstractFunctional{T,Geom} end
+struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
+    geom::Geom
+    σ::T
+    ϕ_att::A
+    function MeanFieldFunctional{T,Geom}(geom::Geom; σ::Real, ϕ_att_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T}}
+        ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ
+        rs = coordinates(geom)
+        # the following assumes dims(rs) == 1 at the moment
+        rs = rs .- rs[1]
+        ϕ_att = floattype(geom).(ϕ_att_func.(rs))
+        ϕ_att[2:end] += reverse(ϕ_att)[1:end-1]
+        new{T,Geom,typeof(ϕ_att)}(geom, σ, ϕ_att)
+    end
+end
 
-function Fexc_func(functional::AbstractMeanFieldFunctional)
+function Fexc_func(functional::MeanFieldFunctional)
     integrate = integrate_func(functional.geom)
     conv = conv_func(functional.geom)
-    ϕ = functional.ϕ
+    ϕ_att = functional.ϕ_att
     function Fexc(ρ::AbstractArray, T::Real)
-        0.5 * integrate(ρ .* conv(ρ, ϕ))
+        0.5 * integrate(ρ .* conv(ρ, ϕ_att))
     end
 end
 
-function c₁_func(functional::AbstractMeanFieldFunctional)
+function c₁_func(functional::MeanFieldFunctional)
     conv = conv_func(functional.geom)
-    ϕ = functional.ϕ
+    ϕ_att = functional.ϕ_att
     function c₁(ρ::AbstractArray, T::Real)
-        -conv(ρ, ϕ) ./ T
+        -conv(ρ, ϕ_att) ./ T
     end
 end
+
+const LennardJonesMeanFieldFunctional = MeanFieldFunctional
 
 """
     LennardJonesMeanFieldFunctional(geom::AbstractGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
@@ -42,39 +57,41 @@ The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
     Be aware that `rcut` is interpreted as an absolute value rather than relative to the given particle size.
     You might want to multiply by `σ` to recover the intended behavior.
 """
-struct LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractMeanFieldFunctional{T,Geom}
-    geom::Geom
-    σ::T
-    ϕ::A
-    function LennardJonesMeanFieldFunctional(geom::PlanarGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
-        ensure_padding!(geom, rcut)
-        ϕ_func(z) = _ϕ_att_integratedout(z; σ, ϵ, rcut)
-        zs = geom.zs .- geom.zs[1]
-        ϕ = floattype(geom).(ϕ_func.(zs))
-        ϕ[2:end] += reverse(ϕ)[1:end-1]
-        new{floattype(geom),typeof(geom),typeof(ϕ)}(geom, σ, ϕ)
+function LennardJonesMeanFieldFunctional(geom::OneDimensionalGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
+    function ϕ_LJ_att(r; σ, ϵ, rcut)
+        r /= σ
+        rcut /= σ
+        rmin = 2^(1 / 6)
+        if r <= rmin
+            return -ϵ
+        end
+        if r <= rcut
+            return 4 * ϵ * (r^-12 - r^-6)
+        end
+        0.0
     end
-    function LennardJonesMeanFieldFunctional(geom::SphericalGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
-        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional in spherical geometry is only valid if rcut ≤ Rsolute"))
-        ensure_padding!(geom, rcut)
-        ϕ_func(r) = _ϕ_att_integratedout(r; σ, ϵ, rcut)
-        rs = geom.rs .- geom.rs[1]
-        ϕ = ϕ_func.(rs)
-        ϕ[2:end] += reverse(ϕ)[1:end-1]
-        new{floattype(geom),typeof(geom),typeof(ϕ)}(geom, σ, ϕ)
-    end
+    ϕ_att_func(r) = ϕ_LJ_att(r; σ, ϵ, rcut)
+    LennardJonesMeanFieldFunctional{floattype(geom),typeof(geom)}(geom; σ, ϕ_att_func, pad=rcut)
 end
 
-function _ϕ_att_integratedout(r; σ=1, ϵ=1, rcut=2.5 * σ)
-    # ϕ_att(|r⃗|) integrated out in planar or spherical symmetry
-    r /= σ
-    rcut /= σ
-    rmin = 2^(1 / 6)
-    if r <= rmin
-        return σ^2 * ϵ * π * (r^2 - rmin^2 + 0.8 * (rmin^-10 - rcut^-10) - 2 * (rmin^-4 - rcut^-4))
+function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
+    if typeof(geom) <: SphericalGeometry
+        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional for SphericalGeometry is only valid if rcut ≤ 2 * Rsolute"))
     end
-    if r <= rcut
-        return σ^2 * ϵ * π * (0.8 * (r^-10 - rcut^-10) - 2 * (r^-4 - rcut^-4))
+    function ϕ_LJ_att_integratedout(r; σ, ϵ, rcut)
+        # ϕ_att(|r⃗|) of the truncated LJ fluid integrated out in planar geometry or in spherical geometry if rcut <= 2 * Rsolute
+        r /= σ
+        rcut /= σ
+        rmin = 2^(1 / 6)
+        if r <= rmin
+            return σ^2 * ϵ * π * (r^2 - rmin^2 + 0.8 * (rmin^-10 - rcut^-10) - 2 * (rmin^-4 - rcut^-4))
+        end
+        if r <= rcut
+            return σ^2 * ϵ * π * (0.8 * (r^-10 - rcut^-10) - 2 * (r^-4 - rcut^-4))
+        end
+        0.0
     end
-    0.0
+    ϕ_att_func(r) = ϕ_LJ_att_integratedout(r; σ, ϵ, rcut)
+    LennardJonesMeanFieldFunctional{floattype(geom),typeof(geom)}(geom; σ, ϕ_att_func, pad=rcut)
 end
+
