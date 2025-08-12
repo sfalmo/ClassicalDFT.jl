@@ -28,14 +28,14 @@ function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
     ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
     # We keep the index conventions of usual FMT functionals, hence ω[3] is the "volume" weight and ω[2] is the "area" weight
     ω_funcs = Dict(
-        2 => x -> 0.5 * dirac(R - x, dx),
+        0 => x -> 0.5 * dirac(R - x, dx),
         3 => x -> heaviside(R - x)
     )
     for a in keys(ω_funcs)
         ω[a] = ω_funcs[a].(xs)
         ω[a][2:end] += reverse(ω[a])[1:end-1]
     end
-    linindep_keys_scalar = [2, 3]
+    linindep_keys_scalar = [0, 3]
     linindep_keys_vectorial = Int[]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)()
@@ -186,20 +186,20 @@ function c₁_func(functional::FMTFunctional)
     δn⃗_δρ = weights.δn⃗_δρ
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
-    ∂ϕ_∂n = deepcopy(n)
-    ∂ϕ_∂n⃗ = deepcopy(n⃗)
+    ∂Φ_∂n = deepcopy(n)
+    ∂Φ_∂n⃗ = deepcopy(n⃗)
     result = zero(coordinates(functional.geom))
     function c₁(ρ::AbstractArray, T::Real=1)
         result .= 0
         weighted_densities!(n, n⃗, weights, conv, ρ)
-        dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional, n, n⃗)
-        for a in keys(∂ϕ_∂n)
-            notfinite_to_zero!(∂ϕ_∂n[a])
-            result .-= conv(∂ϕ_∂n[a], δn_δρ[a])
+        dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, n, n⃗)
+        for a in keys(∂Φ_∂n)
+            notfinite_to_zero!(∂Φ_∂n[a])
+            result .-= conv(∂Φ_∂n[a], δn_δρ[a])
         end
-        for a in keys(∂ϕ_∂n⃗)
-            notfinite_to_zero!(∂ϕ_∂n⃗[a])
-            result .-= conv(∂ϕ_∂n⃗[a], δn⃗_δρ[a])
+        for a in keys(∂Φ_∂n⃗)
+            notfinite_to_zero!(∂Φ_∂n⃗[a])
+            result .-= conv(∂Φ_∂n⃗[a], δn⃗_δρ[a])
         end
         result
     end
@@ -215,12 +215,12 @@ Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](http
 PercusFunctional(geom::OneDimensionalGeometry; σ::Real=1) = PercusFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
-    @. Φ = -n[2] * log(1 - n[3])
+    @. Φ = -n[0] * log(1 - n[3])
 end
 
-function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::PercusFunctional, n, n⃗)
-    @. ∂ϕ_∂n[2] = -log(1 - n[3])
-    @. ∂ϕ_∂n[3] = n[2] / (1 - n[3])
+function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
+    @. ∂Φ_∂n[0] = -log(1 - n[3])
+    @. ∂Φ_∂n[3] = n[0] / (1 - n[3])
 end
 
 const RosenfeldFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:Rosenfeld}
@@ -239,17 +239,20 @@ function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
            (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
 end
 
-function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::RosenfeldFunctional, n, n⃗)
-    @. ∂ϕ_∂n[0] = -log(1 - n[3])
-    @. ∂ϕ_∂n[1] = n[2] / (1 - n[3])
-    @. ∂ϕ_∂n[2] = n[1] / (1 - n[3]) +
-                  (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
-    @. ∂ϕ_∂n[3] = n[0] / (1 - n[3]) +
-                  (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 +
-                  (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3)
-    @. ∂ϕ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
-    @. ∂ϕ_∂n⃗[2] = -n⃗[1] / (1 - n[3]) -
-                   n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n⃗)
+    @. ∂Φ_∂n[0] = -log(1 - n[3])
+    @. ∂Φ_∂n[1] = n[2] / (1 - n[3])
+    @. ∂Φ_∂n[2] =
+        n[1] / (1 - n[3]) +
+        (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
+    @. ∂Φ_∂n[3] =
+        n[0] / (1 - n[3]) +
+        (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 +
+        (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3)
+    @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
+    @. ∂Φ_∂n⃗[2] =
+        -n⃗[1] / (1 - n[3]) -
+        n[2] * n⃗[2] / (4π * (1 - n[3])^2)
 end
 
 const WhiteBearFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBear}
@@ -267,17 +270,19 @@ function Φ!(Φ, functional::WhiteBearFunctional, n, n⃗)
            (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (36π * n[3]^2 * (1 - n[3])^2)
 end
 
-function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::WhiteBearFunctional, n, n⃗)
-    @. ∂ϕ_∂n[0] = -log(1 - n[3])
-    @. ∂ϕ_∂n[1] = n[2] / (1 - n[3])
-    @. ∂ϕ_∂n[2] = n[1] / (1 - n[3]) +
-                  (n[2]^2 - n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (12π * n[3]^2 * (1 - n[3])^2)
-    @. ∂ϕ_∂n[3] = n[0] / (1 - n[3]) +
+function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearFunctional, n, n⃗)
+    @. ∂Φ_∂n[0] = -log(1 - n[3])
+    @. ∂Φ_∂n[1] = n[2] / (1 - n[3])
+    @. ∂Φ_∂n[2] =
+        n[1] / (1 - n[3]) +
+        (n[2]^2 - n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (12π * n[3]^2 * (1 - n[3])^2)
+    @. ∂Φ_∂n[3] = n[0] / (1 - n[3]) +
                   (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 -
                   (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (2(1 - n[3])^3 * log(1 - n[3]) + n[3] * (2 - 5n[3] + n[3]^2)) / (36π * n[3]^3 * (1 - n[3])^3)
-    @. ∂ϕ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
-    @. ∂ϕ_∂n⃗[2] = -n⃗[1] / (1 - n[3]) -
-                   n[2] * n⃗[2] * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (6π * n[3]^2 * (1 - n[3])^2)
+    @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
+    @. ∂Φ_∂n⃗[2] =
+        -n⃗[1] / (1 - n[3]) -
+        n[2] * n⃗[2] * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (6π * n[3]^2 * (1 - n[3])^2)
 end
 
 const WhiteBearMkIIFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBearMkII}
@@ -290,28 +295,31 @@ Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Ph
 WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 # log is expensive, so precalculate logresult = log(1 - n₃) and give it to the following expressions
-ϕ₂(n₃, logresult) = (2n₃ - n₃^2 + 2(1 - n₃) * logresult) / n₃
-dϕ₂_dn₃(n₃, logresult) = -(n₃ * (2 + n₃) + 2logresult) / n₃^2
-ϕ₃(n₃, logresult) = (2n₃ - 3n₃^2 + 2n₃^3 + 2(1 - n₃)^2 * logresult) / n₃^2
-dϕ₃_dn₃(n₃, logresult) = -2(1 - n₃) * (n₃ * (2 + n₃) + 2logresult) / n₃^3
+Φ₂(n₃, logresult) = (2n₃ - n₃^2 + 2(1 - n₃) * logresult) / n₃
+dΦ₂_dn₃(n₃, logresult) = -(n₃ * (2 + n₃) + 2logresult) / n₃^2
+Φ₃(n₃, logresult) = (2n₃ - 3n₃^2 + 2n₃^3 + 2(1 - n₃)^2 * logresult) / n₃^2
+dΦ₃_dn₃(n₃, logresult) = -2(1 - n₃) * (n₃ * (2 + n₃) + 2logresult) / n₃^3
 
 function Φ!(Φ, functional::WhiteBearMkIIFunctional, n, n⃗)
     logresult = @. log(1 - n[3])
     @. Φ = -n[0] * logresult +
-           (1 + ϕ₂(n[3], logresult) / 3) * (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-           (1 - ϕ₃(n[3], logresult) / 3) * (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
+           (1 + Φ₂(n[3], logresult) / 3) * (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
+           (1 - Φ₃(n[3], logresult) / 3) * (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
 end
 
-function dϕ!(∂ϕ_∂n, ∂ϕ_∂n⃗, functional::WhiteBearMkIIFunctional, n, n⃗)
+function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearMkIIFunctional, n, n⃗)
     logresult = @. log(1 - n[3])
-    @. ∂ϕ_∂n[0] = -logresult
-    @. ∂ϕ_∂n[1] = (1 + ϕ₂(n[3], logresult) / 3) * n[2] / (1 - n[3])
-    @. ∂ϕ_∂n[2] = (1 + ϕ₂(n[3], logresult) / 3) * n[1] / (1 - n[3]) +
-                  (1 - ϕ₃(n[3], logresult) / 3) * (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
-    @. ∂ϕ_∂n[3] = n[0] / (1 - n[3]) +
-                  (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) * (dϕ₂_dn₃(n[3], logresult) / 3 + (1 + ϕ₂(n[3], logresult) / 3) / (1 - n[3])) / (1 - n[3]) +
-                  (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (-dϕ₃_dn₃(n[3], logresult) / 3 + 2(1 - ϕ₃(n[3], logresult) / 3) / (1 - n[3])) / (24π * (1 - n[3])^2)
-    @. ∂ϕ_∂n⃗[1] = -(1 + ϕ₂(n[3], logresult) / 3) * n⃗[2] / (1 - n[3])
-    @. ∂ϕ_∂n⃗[2] = -(1 + ϕ₂(n[3], logresult) / 3) * n⃗[1] / (1 - n[3]) -
-                   (1 - ϕ₃(n[3], logresult) / 3) * n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+    @. ∂Φ_∂n[0] = -logresult
+    @. ∂Φ_∂n[1] = (1 + Φ₂(n[3], logresult) / 3) * n[2] / (1 - n[3])
+    @. ∂Φ_∂n[2] =
+        (1 + Φ₂(n[3], logresult) / 3) * n[1] / (1 - n[3]) +
+        (1 - Φ₃(n[3], logresult) / 3) * (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
+    @. ∂Φ_∂n[3] =
+        n[0] / (1 - n[3]) +
+        (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) * (dΦ₂_dn₃(n[3], logresult) / 3 + (1 + Φ₂(n[3], logresult) / 3) / (1 - n[3])) / (1 - n[3]) +
+        (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (-dΦ₃_dn₃(n[3], logresult) / 3 + 2 * (1 - Φ₃(n[3], logresult) / 3) / (1 - n[3])) / (24π * (1 - n[3])^2)
+    @. ∂Φ_∂n⃗[1] = -(1 + Φ₂(n[3], logresult) / 3) * n⃗[2] / (1 - n[3])
+    @. ∂Φ_∂n⃗[2] =
+        -(1 + Φ₂(n[3], logresult) / 3) * n⃗[1] / (1 - n[3]) -
+        (1 - Φ₃(n[3], logresult) / 3) * n[2] * n⃗[2] / (4π * (1 - n[3])^2)
 end

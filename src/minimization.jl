@@ -118,6 +118,9 @@ One iteration step has the form
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
 If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
+
+!!! note
+    If the iteration fails, try a lower value of `α`.
 """
 struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
     α::T
@@ -138,9 +141,12 @@ function update!(ρ::AbstractArray, solver::PicardSolver, Δρ::AbstractArray)
 end
 
 """
-    AndersonSolver(geom; m=10, β=0.15)
+    AndersonSolver(geom; m=10, β=0.5)
 
 Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m` and damping factor `β`.
+
+!!! note
+    If the iteration fails, try a higher value of `β`.
 """
 struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
     m::Int
@@ -148,7 +154,7 @@ struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geo
     ρs::Vector{<:AbstractArray{T}}
     Δρs::Vector{<:AbstractArray{T}}
     G::Matrix{T}
-    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.15) where {T<:Real,Geom<:AbstractGeometry{T}}
+    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.5) where {T<:Real,Geom<:AbstractGeometry{T}}
         rs = coordinates(geom)
         new{T,Geom}(m, β, typeof(rs)[], typeof(rs)[], zeros(T, m + 1, m + 1))
     end

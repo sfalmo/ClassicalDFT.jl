@@ -23,7 +23,8 @@ savefig("HR_walls.svg"); nothing # hide
 
 ## Hard spheres between planar hard walls
 
-For hard spheres in 3D (and in reduced geometries such as [`PlanarGeometry`](@ref)), FMT functionals such as the [`RosenfeldFunctional`](@ref) can be employed.
+For hard spheres in 3D, FMT functionals such as the [`RosenfeldFunctional`](@ref) can be employed.
+A flat-wall setup in [`PlanarGeometry`](@ref) is considered in the following, such that quantities are resolved only along the ``z`` coordinate and remain translationally invariant in the ``x`` and ``y`` directions.
 
 ```@example
 using Plots
@@ -44,7 +45,7 @@ savefig("HS_walls.svg"); nothing # hide
 
 ## Hard spheres in a hard spherical shell
 
-The same setup can be used in [`SphericalGeometry`](@ref) to describe the behavior around a solute.
+The same setup can be used in [`SphericalGeometry`](@ref) to describe the behavior around a solute, with profiles being resolved along the radial coordinate ``r``.
 
 ```@example
 using Plots
@@ -66,11 +67,12 @@ savefig("HS_spherical.svg"); nothing # hide
 
 ## Lennard-Jones fluid in planar geometry
 
-The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional and the [`LennardJonesMeanFieldFunctional`](@ref), which treats the attractive part of the interparticle pair potential.
+The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional plus the [`LennardJonesMeanFieldFunctional`](@ref), which treats the attractive part of the interparticle pair potential.
 
 ### Hard-wall confinement
 
-To monitor the progress of the minimization, [`PrintCallback`](@ref) is used in the following.
+Let's use the [`AndersonSolver`](@ref) in the following, which is usually more efficient than the default [`PicardSolver`](@ref).
+The progress of the minimization is monitored with [`PrintCallback`](@ref).
 
 ```@example
 using Plots
@@ -82,8 +84,9 @@ geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 Vext(z) = 0
 T, μ = 1.5, 1.0
+solver = AndersonSolver(geom)
 callbacks = [PrintCallback(["iteration", "‖Δρ‖"]; every=10)]
-ρ = solve(functional; Vext, T, μ, callbacks)
+ρ = solve(functional; Vext, T, μ, solver, callbacks)
 plot(coordinates(geom), ρ, label="ρ(z)")
 savefig("LJ_walls.svg"); nothing # hide
 ```
@@ -93,7 +96,7 @@ savefig("LJ_walls.svg"); nothing # hide
 ### Liquid-gas coexistence
 
 Instead of the chemical potential, it is also possible to fix the mean density `ρ̄`.
-This is used in the following to predict liquid-gas coexistence.
+This is used in the following to predict liquid-gas coexistence, whereby the iteration is started with a step-like initial density profile `ρ_init`.
 
 ```@example
 using Plots
