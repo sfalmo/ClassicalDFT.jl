@@ -47,7 +47,8 @@ In the following example, we select [`PlanarGeometry`](@ref), where all quantiti
 To describe a confined hard-sphere fluid, a [`RosenfeldFunctional`](@ref) is constructed in this geometry, the external potential `Vext` within the box is set to zero, and typical values for temperature `T` and the chemical potential `μ` are chosen.
 
 ```julia
-L, dz = 10, 1//100
+L = 10
+dz = 0.01
 geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFunctional(geom)
 Vext(z) = 0

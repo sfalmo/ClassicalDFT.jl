@@ -9,6 +9,11 @@ Abstract base class of functionals
 abstract type AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}} end
 
 """
+Abstract base class of solve methods
+"""
+abstract type AbstractSolver{T<:Real,Geom<:AbstractGeometry{T}} end
+
+"""
 Abstract base class of callbacks
 """
 abstract type AbstractCallback end
@@ -24,9 +29,3 @@ struct CallbackArgs
     Δρabsmax::Real
     iteration::Integer
 end
-
-"""
-Abstract base class of solve methods
-"""
-abstract type AbstractSolver end
-

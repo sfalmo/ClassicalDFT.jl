@@ -15,9 +15,10 @@ export OneDimensionalGeometry,
 export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,
-    LennardJonesMeanFieldFunctional
+    LennardJonesMeanFieldFunctional,
+    Fexc_func, c₁_func, Ω_func
 export SleepCallback, PrintCallback, PlotCallback
-export PicardIterationSolver,
+export PicardSolver, AndersonSolver,
     solve
 
 end # module ClassicalDFT

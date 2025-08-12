@@ -2,19 +2,19 @@ using FFTW
 using LinearAlgebra
 using StaticArrays
 
-dirac(x, dx) = x ≈ 0 ? 1 / dx : 0
+dirac(x, dx) = abs(x) < eps(one(x)) ? 1.0 / dx : 0.0
 
 function heaviside(x, x0=0.5)
-    if x == 0
+    if abs(x) < eps(one(x))
         return x0
     end
-    if x > 0
+    if x > 0.0
         return 1.0
     end
-    return 0.0
+    0.0
 end
 
-function eps_to_zero!(a, epsval=eps(10 * norm(a, Inf)))
+function eps_to_zero!(a, epsval=eps(norm(a, Inf)))
     replace!(x -> abs(x) > epsval ? x : zero(x), a)
 end
 

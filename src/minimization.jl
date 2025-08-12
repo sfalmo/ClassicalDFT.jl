@@ -1,3 +1,5 @@
+using LinearAlgebra
+
 function Vext_init(Vext::AbstractArray, geom::AbstractGeometry)
     size(Vext) == size(coordinates(geom)) || throw(ArgumentError("Vext must match the coordinates of the geometry"))
     Vext
@@ -35,14 +37,14 @@ Specify either `μ` or `ρ̄` as a keyword argument.
 - `T::Real=1.0`: Temperature
 - `μ::Union{Number, Missing}=missing`: Chemical potential
 - `ρ̄::Union{Number, Missing}=missing`: Mean density
-- `solver::AbstractSolver=PicardIterationSolver()`: Solve method
+- `solver::AbstractSolver=PicardSolver(functional.geom)`: Solve method
 - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
 - `maxiter::Integer=10000`: Maximum number of iterations
 - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardIterationSolver(), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardSolver(functional.geom), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
@@ -105,9 +107,9 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
 end
 
 """
-    PicardIterationSolver(; α=0.05, adaptive=false, αmin=0.001)
+    PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
 
-Construct a solver that uses Picard iteration with mixing parameter `α`.
+Construct a solver in the geometry `geom` that uses Picard iteration with mixing parameter `α`.
 
 One iteration step has the form
 
@@ -115,23 +117,70 @@ One iteration step has the form
 
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
-If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, especially during the first few iterations.
+If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
 """
-struct PicardIterationSolver{T<:Real} <: AbstractSolver
+struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
     α::T
     adaptive::Bool
     αmin::T
-    function PicardIterationSolver(; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001)
-        α, αmin = promote(α, αmin)
-        new{typeof(α)}(α, adaptive, αmin)
+    function PicardSolver(geom::Geom; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001) where {T<:Real,Geom<:AbstractGeometry{T}}
+        new{T,Geom}(α, adaptive, αmin)
     end
 end
 
-function update!(ρ::AbstractArray, solver::PicardIterationSolver, Δρ::AbstractArray)
+function update!(ρ::AbstractArray, solver::PicardSolver, Δρ::AbstractArray)
     α = solver.α
     if solver.adaptive
         α *= 1 / (norm(Δρ, Inf) + 1)
         α += solver.αmin
     end
     ρ .+= α .* Δρ
+end
+
+"""
+    AndersonSolver(geom; m=10, β=0.15)
+
+Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m` and damping factor `β`.
+"""
+struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
+    m::Int
+    β::T
+    ρs::Vector{<:AbstractArray{T}}
+    Δρs::Vector{<:AbstractArray{T}}
+    G::Matrix{T}
+    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.15) where {T<:Real,Geom<:AbstractGeometry{T}}
+        rs = coordinates(geom)
+        new{T,Geom}(m, β, typeof(rs)[], typeof(rs)[], zeros(T, m + 1, m + 1))
+    end
+end
+
+function Gij(solver::AndersonSolver, i, j, mk)
+    if i == mk + 1 && j == mk + 1
+        return 0.0
+    end
+    if i == mk + 1 || j == mk + 1
+        return 1.0
+    end
+    mapreduce(*, +, solver.Δρs[i], solver.Δρs[j])
+end
+
+function update!(ρ::AbstractArray, solver::AndersonSolver, Δρ::AbstractArray)
+    if length(solver.ρs) == solver.m
+        popfirst!(solver.ρs)
+        popfirst!(solver.Δρs)
+    end
+    push!(solver.ρs, copy(ρ))
+    push!(solver.Δρs, copy(Δρ))
+    mk = length(solver.ρs)
+    for i in 1:mk+1, j in 1:mk+1
+        solver.G[i, j] = Gij(solver, i, j, mk)
+    end
+    α0 = zeros(mk + 1)
+    α0[mk+1] = 1.0
+    αs = view(solver.G, 1:mk+1, 1:mk+1) \ α0
+    fill!(ρ, zero(eltype(ρ)))
+    for i in 1:mk
+        ρ .+= αs[i] .* (solver.ρs[i] .+ solver.β .* solver.Δρs[i])
+    end
+    ρ
 end
