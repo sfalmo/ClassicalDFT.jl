@@ -23,11 +23,11 @@ function (callback::SleepCallback)(args::CallbackArgs)
 end
 
 """
-    PrintCallback(quantities::Vector{<:String}=["iteration", "‖Δρ‖"]; every::Int=10, io::IO=stdout)
+    PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, io::IO=stdout)
 
 Print various `quantities` during minimization.
 
-Possible elements of `quantities` are `"iteration"`, `"‖Δρ‖"`, `"Ω"`, `"μ"`, `"ρ̄"`.
+Possible elements of `quantities` are `"iteration"`, `"‖ΔρEL‖"`, `"Ω"`, `"μ"`, `"ρ̄"`.
 `every` sets the interval in terms of the iteration count to print output.
 `io` specifies the output stream to use (this is stdout by default, but could also be a writeable file stream for instance).
 """
@@ -36,15 +36,16 @@ struct PrintCallback <: AbstractCallback
     print_funcs::Dict{<:String,Function}
     every::Int
     io::Union{<:IO,Nothing}
-    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖Δρ‖"]; every::Int=10, io::IO=stdout)
+    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, io::IO=stdout)
         print_funcs = Dict(
             "iteration" => args -> args.iteration,
-            "‖Δρ‖" => args -> args.Δρabsmax,
+            "‖ΔρEL‖" => args -> args.ΔρELabsmax,
             "Ω" => args -> Ω_func(args.functional)(args.ρ, args.Vext, args.μ, args.T),
             "μ" => args -> args.μ,
             "ρ̄" => args -> args.ρ̄,
         )
         quantities ⊆ keys(print_funcs) || throw(ArgumentError("quantities must be ⊆ $(keys(print_funcs))"))
+        # This stdout cludge is necessary to make the docs build correctly: https://github.com/JuliaDocs/IOCapture.jl?tab=readme-ov-file#separately-stored-stdout-or-stderr-objects
         new(quantities, print_funcs, every, io === stdout ? nothing : io)
     end
 end
@@ -74,6 +75,6 @@ Show an interactive plot of the density profile throughout the iteration.
 The remaining keyword arguments are forwarded to `plot`.
 
 !!! note
-    `Plots` must be installed to use this callback.
+    [`Plots`](https://docs.juliaplots.org/stable/) must be installed and loaded to use this callback.
 """
-PlotCallback(args...; kwargs...) = error("Plots must be installed to use PlotCallback")
+PlotCallback(args...; kwargs...) = error("Plots must be installed and loaded to use PlotCallback")

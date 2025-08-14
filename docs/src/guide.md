@@ -65,7 +65,7 @@ We can pass this setup to the [`solve`](@ref) function, which performs the funct
     Details of the minimization can be controlled with various keyword arguments of [`solve`](@ref).
 
 To show further information during the minimization process, [callbacks](@ref Callbacks) which are called in each iteration can be specified in [`solve`](@ref).
-For example, [`PrintCallback`](@ref) prints by default the iteration count and the value of ``\Vert\Delta\rho\Vert_\infty``.
+For example, [`PrintCallback`](@ref) prints by default the iteration count and the value of ``\Vert\Delta\rho_\mathrm{EL}\Vert_\infty``.
 An automatically updating plot of the density profile can be displayed with [`PlotCallback`](@ref) if `Plots` is installed.
 
 ```julia

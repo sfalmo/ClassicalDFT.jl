@@ -24,8 +24,8 @@ function (callback::PlotCallback)(args::CallbackArgs)
     if args.iteration % callback.every != 0
         return
     end
-    plot(args.functional.geom, args.ρ; callback.plot_kwargs...)
-    gui()
+    p = plot(args.functional.geom, args.ρ; callback.plot_kwargs...)
+    display(p)
 end
 
 end # module ClassicalDFTPlotsExt

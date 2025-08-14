@@ -25,7 +25,7 @@ struct CallbackArgs
     T::Real
     μ::Union{<:Real,Missing}
     ρ̄::Union{<:Real,Missing}
-    Δρ::AbstractArray
-    Δρabsmax::Real
+    ΔρEL::AbstractArray
+    ΔρELabsmax::Real
     iteration::Integer
 end

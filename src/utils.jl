@@ -1,5 +1,4 @@
 using FFTW
-using LinearAlgebra
 using StaticArrays
 
 dirac(x, dx) = abs(x) < eps(one(x)) ? 1.0 / dx : 0.0
@@ -14,12 +13,8 @@ function heaviside(x, x0=0.5)
     0.0
 end
 
-function eps_to_zero!(a, epsval=eps(norm(a, Inf)))
+function eps_to_zero!(a, epsval=eps(10*maximum(abs, a)))
     replace!(x -> abs(x) > epsval ? x : zero(x), a)
-end
-
-function notfinite_to_zero!(a)
-    replace!(x -> all(isfinite, x) ? x : zero(x), a)
 end
 
 """
@@ -32,7 +27,7 @@ Evaluate a one-dimensional convolution via explicit integration in real space.
 function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; _...)
     result = similar(f)
     for i in 1:length(f)
-        result[i] = reduce(+, f .* circshift(g, i - 1))
+        result[i] = mapreduce(*, +, f, circshift(g, i - 1))
     end
     dx .* result
 end
@@ -71,11 +66,13 @@ For performance, a `convplan` can be provided.
 See also [`plan_conv1d_fft`](@ref).
 """
 function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=plan_conv1d_fft(f))
+    # Use in-place functions throughout to avoid allocations
     mul!(convplan.f̃, convplan.rfftP, f)
     mul!(convplan.g̃, convplan.rfftP, g)
     convplan.f̃ .*= convplan.g̃
     mul!(convplan.result, convplan.irfftP, convplan.f̃)
     convplan.result .*= dx
+    # Setting values close to the floating point threshold to zero helps numerical stability
     eps_to_zero!(convplan.result)
 end
 
@@ -106,17 +103,17 @@ function conv1d(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}
 end
 
 """
-    convradial(f::AbstractVector, g::AbstractVector, rs::AbstractVector; kwargs...)
+    conv_spherical_shell(f::AbstractVector, g::AbstractVector, rs::AbstractVector; kwargs...)
 
-Wrapper for evaluating convolutions of radial functions that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs`.
+Wrapper for evaluating convolutions of functions in spherical geometry that were integrated out over the solid angle ``\\Omega`` and that are given on the radial grid `rs` in a shell sufficiently far away from the origin.
 
 Elements of `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
 When integrating out vectorial functions of the latter form over ``\\Omega``, two contributions arise, which are defined to be the components of the `SVector`.
 `kwargs` are forwarded to the one-dimensional convolution method.
 
-See also [`SphericalGeometry`](@ref), [`conv1d`](@ref).
+See also [`SphericalShellGeometry`](@ref), [`conv1d`](@ref).
 """
-function convradial(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     result = rs .* f
     result .= conv1d(result, g, dr; kwargs...) ./ rs
@@ -128,7 +125,7 @@ function convradial(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:Abst
     result
 end
 
-function convradial(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     result = [similar(g⃗[1]) for _ in g⃗]
     dr = rs[2] - rs[1]
     rf = rs .* f
@@ -142,8 +139,8 @@ function convradial(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:S
     result
 end
 
-function convradial(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
-    getindex.(convradial(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
+function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+    getindex.(conv_spherical_shell(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
 end
 
 

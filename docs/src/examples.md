@@ -45,7 +45,7 @@ savefig("HS_walls.svg"); nothing # hide
 
 ## Hard spheres in a hard spherical shell
 
-The same setup can be used in [`SphericalGeometry`](@ref) to describe the behavior around a solute, with profiles being resolved along the radial coordinate ``r``.
+The same setup can be used in [`SphericalShellGeometry`](@ref) to describe the behavior around a solute, with profiles being resolved along the radial coordinate ``r``.
 
 ```@example
 using Plots
@@ -54,7 +54,7 @@ using ClassicalDFT
 R = 10
 dr = 0.01
 Rsolute = 2
-geom = SphericalGeometry(R, dr, Rsolute)
+geom = SphericalShellGeometry(R, dr, Rsolute)
 functional = RosenfeldFunctional(geom)
 Vext(r) = 0
 T, μ = 1.0, 3.0

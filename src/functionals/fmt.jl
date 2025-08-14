@@ -78,7 +78,7 @@ function FMTWeights(geom::PlanarGeometry; σ::Real=1)
     weights
 end
 
-function FMTWeights(geom::SphericalGeometry; σ::Real=1)
+function FMTWeights(geom::SphericalShellGeometry; σ::Real=1)
     σ = floattype(geom)(σ)
     R = σ / 2
     rs = geom.rs .- geom.rs[1] # correct possible offset
@@ -91,7 +91,7 @@ function FMTWeights(geom::SphericalGeometry; σ::Real=1)
         3 => r -> π * (R^2 - r^2) * heaviside(R - r)
     )
     # Integrating out radially symmetric vectorial functions of the form f(r)êᵣ results in two terms which can be used in regular convolutions.
-    # This is implemented here via an SVector{2}. The convolution function of SphericalGeometry knows how to deal with the two components.
+    # This is implemented here via an SVector{2}. The convolution function of SphericalShellGeometry knows how to deal with the two components.
     ω⃗_funcs = Dict(
         2 => r -> [-2π * r * heaviside(R - r), ω_funcs[3](r)]
     )
@@ -149,7 +149,7 @@ The excess free energy possesses the general form
 ``\\beta F_\\mathrm{exc}[\\rho] = \\int \\mathrm{d}\\vec{r} \\Phi(\\{n_\\alpha(\\vec{r})\\})``
 
 with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_\\alpha * \\rho)(\\vec{r})`` that are obtained from convolutions of the density profile ``\\rho(\\vec{r})`` with appropriate weight functions ``\\{\\omega_\\alpha(\\vec{r})\\}``.
-The parameter `FMTKind` determines the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})``.
+The parameter `Kind` determines the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})``.
 
 For constructing specific kinds of well-known FMT functionals, see also [`PercusFunctional`](@ref), [`RosenfeldFunctional`](@ref), [`WhiteBearFunctional`](@ref), [`WhiteBearMkIIFunctional`](@ref).
 """
@@ -174,7 +174,6 @@ function Fexc_func(functional::FMTFunctional)
     function Fexc(ρ::AbstractArray, T::Real=1)
         weighted_densities!(n, n⃗, weights, conv, ρ)
         Φ!(Φ, functional, n, n⃗)
-        notfinite_to_zero!(Φ)
         T * integrate(Φ)
     end
 end
@@ -194,16 +193,40 @@ function c₁_func(functional::FMTFunctional)
         weighted_densities!(n, n⃗, weights, conv, ρ)
         dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, n, n⃗)
         for a in keys(∂Φ_∂n)
-            notfinite_to_zero!(∂Φ_∂n[a])
             result .-= conv(∂Φ_∂n[a], δn_δρ[a])
         end
         for a in keys(∂Φ_∂n⃗)
-            notfinite_to_zero!(∂Φ_∂n⃗[a])
             result .-= conv(∂Φ_∂n⃗[a], δn⃗_δρ[a])
         end
         result
     end
 end
+
+Φ1(n, n⃗) = @. -n[0] * log(1 - n[3])
+
+∂Φ1_∂n0(n, n⃗) = @. -log(1 - n[3])
+∂Φ1_∂n3(n, n⃗) = @. n[0] / (1 - n[3])
+
+Φ2(n, n⃗) = @. (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) # note the minus in front of the vectorial term
+
+∂Φ2_∂n1(n, n⃗) = @. n[2] / (1 - n[3])
+∂Φ2_∂n2(n, n⃗) = @. n[1] / (1 - n[3])
+∂Φ2_∂n3(n, n⃗) = @. (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2
+∂Φ2_∂n⃗1(n, n⃗) = @. -n⃗[2] / (1 - n[3])
+∂Φ2_∂n⃗2(n, n⃗) = @. -n⃗[1] / (1 - n[3])
+
+Φ3(n, n⃗) = @. n[2] * (n[2]^2 - 3 * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
+
+∂Φ3_∂n2(n, n⃗) = @. (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
+∂Φ3_∂n3(n, n⃗) = @. n[2] * (n[2]^2 - 3 * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3)
+∂Φ3_∂n⃗2(n, n⃗) = @. -n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+
+# See Rosenfeld et al., [Phys. Rev. E **55**, 4245](https://doi.org/10.1103/PhysRevE.55.4245) (1997)
+Φ3asym(n, n⃗, q=3) = @. n[2]^3 * (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^q / (24π * (1 - n[3])^2)
+
+∂Φ3asym_∂n2(n, n⃗, q=3) = @. (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^q * (2 * q * n⃗[2] ⋅ n⃗[2] / (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2) + 3 * n[2]^2) / (8π * (1 - n[3])^2)
+∂Φ3asym_∂n3(n, n⃗, q=3) = @. n[2]^3 * (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^q / (12π * (1 - n[3])^3)
+∂Φ3asym_∂n⃗2(n, n⃗, q=3) = @. -n[2]^3 * q * (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^(q-1) * n⃗[2] / n[2]^2 / (12π * (1 - n[3])^2)
 
 const PercusFunctional{T<:Real,Geom<:OneDimensionalGeometry{T}} = FMTFunctional{T,Geom,:Percus}
 
@@ -215,111 +238,95 @@ Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](http
 PercusFunctional(geom::OneDimensionalGeometry; σ::Real=1) = PercusFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
-    @. Φ = -n[0] * log(1 - n[3])
+    Φ .= Φ1(n, n⃗)
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
-    @. ∂Φ_∂n[0] = -log(1 - n[3])
-    @. ∂Φ_∂n[3] = n[0] / (1 - n[3])
+    ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
+    ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗)
 end
 
-const RosenfeldFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:Rosenfeld}
+const RosenfeldFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:Rosenfeld}
 
 """
-    RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1)
+    RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
 
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
-RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ)
+RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
-    @. Φ = -n[0] * log(1 - n[3]) +
-           (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) + # note the minus in front of the vectorial term
-           (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
+    Φ .= Φ1(n, n⃗) .+ Φ2(n, n⃗) .+ Φ3(n, n⃗)
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n⃗)
-    @. ∂Φ_∂n[0] = -log(1 - n[3])
-    @. ∂Φ_∂n[1] = n[2] / (1 - n[3])
-    @. ∂Φ_∂n[2] =
-        n[1] / (1 - n[3]) +
-        (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
-    @. ∂Φ_∂n[3] =
-        n[0] / (1 - n[3]) +
-        (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 +
-        (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3)
-    @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
-    @. ∂Φ_∂n⃗[2] =
-        -n⃗[1] / (1 - n[3]) -
-        n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+    ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
+    ∂Φ_∂n[1] .= ∂Φ2_∂n1(n, n⃗)
+    ∂Φ_∂n[2] .= ∂Φ2_∂n2(n, n⃗) .+ ∂Φ3_∂n2(n, n⃗)
+    ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗) .+ ∂Φ2_∂n3(n, n⃗) .+ ∂Φ3_∂n3(n, n⃗)
+    ∂Φ_∂n⃗[1] .= ∂Φ2_∂n⃗1(n, n⃗)
+    ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBear}
+const WhiteBearFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBear}
 
 """
-    WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1)
+    WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
 
 Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ)
+
+f3(n3) = @. 2 * (n3 + (1 - n3)^2 * log(1 - n3)) / (3 * n3^2)
+df3_dn3(n3) = @. 2 * (n3 * (n3 - 2) - 2 * (1 - n3) * log(1 - n3)) / (3 * n3^3)
 
 function Φ!(Φ, functional::WhiteBearFunctional, n, n⃗)
-    @. Φ = -n[0] * log(1 - n[3]) +
-           (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-           (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (36π * n[3]^2 * (1 - n[3])^2)
+    Φ .= Φ1(n, n⃗) .+ Φ2(n, n⃗) .+ f3(n[3]) .* Φ3(n, n⃗)
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearFunctional, n, n⃗)
-    @. ∂Φ_∂n[0] = -log(1 - n[3])
-    @. ∂Φ_∂n[1] = n[2] / (1 - n[3])
-    @. ∂Φ_∂n[2] =
-        n[1] / (1 - n[3]) +
-        (n[2]^2 - n⃗[2] ⋅ n⃗[2]) * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (12π * n[3]^2 * (1 - n[3])^2)
-    @. ∂Φ_∂n[3] = n[0] / (1 - n[3]) +
-                  (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 -
-                  (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (2(1 - n[3])^3 * log(1 - n[3]) + n[3] * (2 - 5n[3] + n[3]^2)) / (36π * n[3]^3 * (1 - n[3])^3)
-    @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
-    @. ∂Φ_∂n⃗[2] =
-        -n⃗[1] / (1 - n[3]) -
-        n[2] * n⃗[2] * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (6π * n[3]^2 * (1 - n[3])^2)
+    ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
+    ∂Φ_∂n[1] .= ∂Φ2_∂n1(n, n⃗)
+    ∂Φ_∂n[2] .= ∂Φ2_∂n2(n, n⃗) .+ f3(n[3]) .* ∂Φ3_∂n2(n, n⃗)
+    ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗) .+ ∂Φ2_∂n3(n, n⃗) .+ df3_dn3(n[3]) .* Φ3(n, n⃗) .+ f3(n[3]) .* ∂Φ3_∂n3(n, n⃗)
+    ∂Φ_∂n⃗[1] .= ∂Φ2_∂n⃗1(n, n⃗)
+    ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ f3(n[3]) .* ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearMkIIFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBearMkII}
+const WhiteBearMkIIFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBearMkII}
 
 """
-    WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1)
+    WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
 
 Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
-# log is expensive, so precalculate logresult = log(1 - n₃) and give it to the following expressions
-Φ₂(n₃, logresult) = (2n₃ - n₃^2 + 2(1 - n₃) * logresult) / n₃
-dΦ₂_dn₃(n₃, logresult) = -(n₃ * (2 + n₃) + 2logresult) / n₃^2
-Φ₃(n₃, logresult) = (2n₃ - 3n₃^2 + 2n₃^3 + 2(1 - n₃)^2 * logresult) / n₃^2
-dΦ₃_dn₃(n₃, logresult) = -2(1 - n₃) * (n₃ * (2 + n₃) + 2logresult) / n₃^3
+ϕ2(n3, logresult) = @. (2 * n3 - n3^2 + 2 * (1 - n3) * logresult) / n3
+dϕ2_dn3(n3, logresult) = @. -(n3 * (2 + n3) + 2 * logresult) / n3^2
+
+ϕ3(n3, logresult) = @. (2 * n3 - 3 * n3^2 + 2 * n3^3 + 2 * (1 - n3)^2 * logresult) / n3^2
+dϕ3_dn3(n3, logresult) = @. -2 * (1 - n3) * (n3 * (2 + n3) + 2 * logresult) / n3^3
 
 function Φ!(Φ, functional::WhiteBearMkIIFunctional, n, n⃗)
     logresult = @. log(1 - n[3])
-    @. Φ = -n[0] * logresult +
-           (1 + Φ₂(n[3], logresult) / 3) * (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3]) +
-           (1 - Φ₃(n[3], logresult) / 3) * (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (24π * (1 - n[3])^2)
+    Φ .= Φ1(n, n⃗) .+ (1 .+ ϕ2(n[3], logresult) ./ 3) .* Φ2(n, n⃗) .+ (1 .- ϕ3(n[3], logresult) ./ 3) .* Φ3(n, n⃗)
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearMkIIFunctional, n, n⃗)
     logresult = @. log(1 - n[3])
-    @. ∂Φ_∂n[0] = -logresult
-    @. ∂Φ_∂n[1] = (1 + Φ₂(n[3], logresult) / 3) * n[2] / (1 - n[3])
-    @. ∂Φ_∂n[2] =
-        (1 + Φ₂(n[3], logresult) / 3) * n[1] / (1 - n[3]) +
-        (1 - Φ₃(n[3], logresult) / 3) * (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
-    @. ∂Φ_∂n[3] =
-        n[0] / (1 - n[3]) +
-        (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) * (dΦ₂_dn₃(n[3], logresult) / 3 + (1 + Φ₂(n[3], logresult) / 3) / (1 - n[3])) / (1 - n[3]) +
-        (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) * (-dΦ₃_dn₃(n[3], logresult) / 3 + 2 * (1 - Φ₃(n[3], logresult) / 3) / (1 - n[3])) / (24π * (1 - n[3])^2)
-    @. ∂Φ_∂n⃗[1] = -(1 + Φ₂(n[3], logresult) / 3) * n⃗[2] / (1 - n[3])
-    @. ∂Φ_∂n⃗[2] =
-        -(1 + Φ₂(n[3], logresult) / 3) * n⃗[1] / (1 - n[3]) -
-        (1 - Φ₃(n[3], logresult) / 3) * n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+    ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
+    ∂Φ_∂n[1] .= (1 .+ ϕ2(n[3], logresult) ./ 3) .* ∂Φ2_∂n1(n, n⃗)
+    ∂Φ_∂n[2] .=
+        (1 .+ ϕ2(n[3], logresult) ./ 3) .* ∂Φ2_∂n2(n, n⃗) .+
+        (1 .- ϕ3(n[3], logresult) ./ 3) .* ∂Φ3_∂n2(n, n⃗)
+    ∂Φ_∂n[3] .=
+        ∂Φ1_∂n3(n, n⃗) .+
+        dϕ2_dn3(n[3], logresult) ./ 3 .* Φ2(n, n⃗) .+ (1 .+ ϕ2(n[3], logresult) ./ 3) .* ∂Φ2_∂n3(n, n⃗) .-
+        dϕ3_dn3(n[3], logresult) ./ 3 .* Φ3(n, n⃗) .+ (1 .- ϕ3(n[3], logresult) ./ 3) .* ∂Φ3_∂n3(n, n⃗)
+    ∂Φ_∂n⃗[1] .= (1 .+ ϕ2(n[3], logresult) ./ 3) .* ∂Φ2_∂n⃗1(n, n⃗)
+    ∂Φ_∂n⃗[2] .=
+        (1 .+ ϕ2(n[3], logresult) ./ 3) .* ∂Φ2_∂n⃗2(n, n⃗) .+
+        (1 .- ϕ3(n[3], logresult) ./ 3) .* ∂Φ3_∂n⃗2(n, n⃗)
 end

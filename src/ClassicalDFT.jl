@@ -10,7 +10,7 @@ include("callbacks.jl")
 include("minimization.jl")
 
 export OneDimensionalGeometry,
-    PlanarGeometry, SphericalGeometry,
+    PlanarGeometry, SphericalShellGeometry,
     total_dims, coordinates
 export CompositeFunctional,
     PercusFunctional,
@@ -18,7 +18,7 @@ export CompositeFunctional,
     LennardJonesMeanFieldFunctional,
     Fexc_func, c₁_func, Ω_func
 export SleepCallback, PrintCallback, PlotCallback
-export PicardSolver, AndersonSolver,
+export PicardSolver, AndersonSolver, FixedPointAccelerationJLSolver,
     solve
 
 end # module ClassicalDFT

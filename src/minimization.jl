@@ -1,4 +1,107 @@
-using LinearAlgebra
+"""
+    step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+
+Perform an iteration step which updates the density profile `ρ` according to the solve method `solver`.
+The solver may use the right-hand side of the Euler-Lagrange equation `ρEL` or the residual `ΔρEL` to determine `ρ`.
+
+See also [`solve`](@ref), [`PicardSolver`](@ref), [`AndersonSolver`](@ref).
+"""
+step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray) = error("to be implemented by concrete solver")
+
+"""
+    PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
+
+Construct a solver in the geometry `geom` that uses Picard iteration with mixing parameter `α`.
+
+One iteration step has the form
+
+``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}``
+
+where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
+
+If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
+
+!!! note
+    If the iteration fails, try a lower value of `α`.
+"""
+struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
+    α::T
+    adaptive::Bool
+    αmin::T
+    function PicardSolver(geom::Geom; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001) where {T<:Real,Geom<:AbstractGeometry{T}}
+        new{T,Geom}(α, adaptive, αmin)
+    end
+end
+
+function step!(ρ::AbstractArray, solver::PicardSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+    α = solver.α
+    if solver.adaptive
+        α *= 1 / (maximum(abs, ΔρEL) + 1)
+        α += solver.αmin
+    end
+    ρ .+= α .* ΔρEL
+end
+
+"""
+    AndersonSolver(geom; m=10, β=0.15)
+
+Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m` and damping factor `β`.
+
+!!! note
+    If the iteration fails, reducing the value of `β` might help.
+"""
+struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <: AbstractSolver{T,Geom}
+    β::T
+    ρELs::Vector{A}
+    ΔρELs::Vector{A}
+    F::M
+    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.15) where {T<:Real,Geom<:AbstractGeometry{T}}
+        coords = coordinates(geom)
+        F = zeros(T, size(coords)..., m)
+        new{T,Geom,typeof(coords),typeof(F)}(β, typeof(coords)[], typeof(coords)[], F)
+    end
+end
+
+function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+    # This could be optimized, see https://users.wpi.edu/~walker/Papers/anderson_accn_algs_imps.pdf
+    if length(solver.ΔρELs) == size(solver.F)[end]
+        popfirst!(solver.ρELs)
+        popfirst!(solver.ΔρELs)
+    end
+    push!(solver.ρELs, copy(ρEL))
+    push!(solver.ΔρELs, copy(ΔρEL))
+    mk = length(solver.ΔρELs) - 1
+    F = selectdim(solver.F, ndims(solver.F), 1:mk)
+    for i in 1:mk
+        selectdim(F, ndims(F), i) .= solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+    end
+    if size(F)[end] == 0
+        ρ .+= solver.β .* ΔρEL
+        return ρ
+    end
+    γs = F \ ΔρEL
+    ρ .= ρEL
+    for i in 1:mk
+        ρ .-= γs[i] .* (solver.ρELs[i+1] .- solver.ρELs[i])
+    end
+    ρ .-= (1 - solver.β) .* ΔρEL
+    for i in 1:mk
+        ρ .+= (1 - solver.β) .* γs[i] .* selectdim(F, ndims(F), i)
+    end
+    ρ
+end
+
+"""
+  FixedPointAccelerationJLSolver(geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
+
+Construct a solver which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
+`Algorithm` chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
+The remaining keyword arguments override the sane defaults in `default_kwargs` and are forwarded to [`FixedPointAcceleration.fixed_point_new_input`](https://s-baumann.github.io/FixedPointAcceleration.jl/stable/6_api/#FixedPointAcceleration.fixed_point_new_input).
+
+!!! note
+    [`FixedPointAcceleration`](https://github.com/s-baumann/FixedPointAcceleration.jl) must be installed and loaded to use this solver.
+"""
+FixedPointAccelerationJLSolver(geom; kwargs...) = error("FixedPointAcceleration must be installed and loaded to use FixedPointAccelerationJLSolver")
 
 function Vext_init(Vext::AbstractArray, geom::AbstractGeometry)
     size(Vext) == size(coordinates(geom)) || throw(ArgumentError("Vext must match the coordinates of the geometry"))
@@ -6,15 +109,6 @@ function Vext_init(Vext::AbstractArray, geom::AbstractGeometry)
 end
 
 Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
-
-"""
-    update!(ρ::AbstractArray, solver::AbstractSolver, Δρ::AbstractArray)
-
-Update the density profile `ρ` according to the solve method `solver` with given difference `Δρ` of right and left hand side of the Euler-Lagrange equation.
-
-See also [`solve`](@ref).
-"""
-update!(ρ::AbstractArray, solver::AbstractSolver, Δρ::AbstractArray) = error("to be implemented by concrete solver")
 
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
@@ -38,7 +132,7 @@ Specify either `μ` or `ρ̄` as a keyword argument.
 - `μ::Union{Number, Missing}=missing`: Chemical potential
 - `ρ̄::Union{Number, Missing}=missing`: Mean density
 - `solver::AbstractSolver=PicardSolver(functional.geom)`: Solve method
-- `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
+- `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
 - `maxiter::Integer=10000`: Maximum number of iterations
 - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
@@ -55,7 +149,7 @@ function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Functio
     Vext = floattype(functional).(Vext_init(Vext, geom))
     ρ = floattype(functional).(ρ_init.(coordinates(geom)))
     c₁ = c₁_func(functional)
-    boundary_to_zero!(ρ, geom)
+    set_boundary!(ρ, geom)
     integrate = integrate_func(geom)
     @info "starting iteration"
     iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
@@ -66,15 +160,18 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
     d = total_dims(geom)
     σ = functional.σ
     ρEL = zero(ρ)
-    Δρ = zero(ρ)
+    ΔρEL = zero(ρ)
     V = volume(geom)
     βVext = Vext ./ T
     βμ_fix = μ / T
     ρ̄_fix = ρ̄
     foreach(init, callbacks)
-    i = 0
+    ΔρELabsmax = 0
+    iteration = 0
     while true
+        # Evaluate Euler-Lagrange equation
         ρEL .= exp.(c₁(ρ, T) .- βVext) ./ σ^d
+        set_boundary!(ρEL, geom)
         if !ismissing(βμ_fix)
             A = exp(βμ_fix)
         end
@@ -82,111 +179,29 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
             A = ρ̄_fix * V / integrate(ρEL)
         end
         ρEL .*= A
-        Δρ .= ρEL .- ρ
+        ΔρEL .= ρEL .- ρ
+        ΔρELabsmax = maximum(abs, ΔρEL)
         μ = T * log(A)
-        boundary_to_zero!(Δρ, geom)
-        update!(ρ, solver, Δρ)
-        boundary_to_zero!(ρ, geom)
-        clamp!(ρ, 0, Inf)
         ρ̄ = integrate(ρ) / V
-        Δρabsmax = norm(Δρ, Inf)
+        # Run callbacks
         if !isempty(callbacks)
-            callback_args = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, Δρ, Δρabsmax, i)
+            callback_args = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)
             foreach(callback -> callback(callback_args), callbacks)
         end
-        if Δρabsmax < tol
-            @info "converged after $(i) iterations (‖Δρ‖ = $(Δρabsmax))"
+        # Check termination conditions (convergence, divergence, maximum number of iterations)
+        if ΔρELabsmax < tol
+            @info "converged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax) < $(tol))"
             return ρ
         end
-        i += 1
-        if !isfinite(Δρabsmax) || i >= maxiter
-            @error "did not converge after $(i) iterations (‖Δρ‖ = $(Δρabsmax) > $(tol))"
-            return nothing
+        if !isfinite(ΔρELabsmax) || iteration >= maxiter
+            break
         end
+        # Update density profile
+        step!(ρ, solver, ρEL, ΔρEL)
+        set_boundary!(ρ, geom)
+        clamp!(ρ, 0, Inf)
+        iteration += 1
     end
-end
-
-"""
-    PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
-
-Construct a solver in the geometry `geom` that uses Picard iteration with mixing parameter `α`.
-
-One iteration step has the form
-
-``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}``
-
-where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
-
-If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
-
-!!! note
-    If the iteration fails, try a lower value of `α`.
-"""
-struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
-    α::T
-    adaptive::Bool
-    αmin::T
-    function PicardSolver(geom::Geom; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001) where {T<:Real,Geom<:AbstractGeometry{T}}
-        new{T,Geom}(α, adaptive, αmin)
-    end
-end
-
-function update!(ρ::AbstractArray, solver::PicardSolver, Δρ::AbstractArray)
-    α = solver.α
-    if solver.adaptive
-        α *= 1 / (norm(Δρ, Inf) + 1)
-        α += solver.αmin
-    end
-    ρ .+= α .* Δρ
-end
-
-"""
-    AndersonSolver(geom; m=10, β=0.5)
-
-Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m` and damping factor `β`.
-
-!!! note
-    If the iteration fails, try a higher value of `β`.
-"""
-struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
-    m::Int
-    β::T
-    ρs::Vector{<:AbstractArray{T}}
-    Δρs::Vector{<:AbstractArray{T}}
-    G::Matrix{T}
-    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.5) where {T<:Real,Geom<:AbstractGeometry{T}}
-        rs = coordinates(geom)
-        new{T,Geom}(m, β, typeof(rs)[], typeof(rs)[], zeros(T, m + 1, m + 1))
-    end
-end
-
-function Gij(solver::AndersonSolver, i, j, mk)
-    if i == mk + 1 && j == mk + 1
-        return 0.0
-    end
-    if i == mk + 1 || j == mk + 1
-        return 1.0
-    end
-    mapreduce(*, +, solver.Δρs[i], solver.Δρs[j])
-end
-
-function update!(ρ::AbstractArray, solver::AndersonSolver, Δρ::AbstractArray)
-    if length(solver.ρs) == solver.m
-        popfirst!(solver.ρs)
-        popfirst!(solver.Δρs)
-    end
-    push!(solver.ρs, copy(ρ))
-    push!(solver.Δρs, copy(Δρ))
-    mk = length(solver.ρs)
-    for i in 1:mk+1, j in 1:mk+1
-        solver.G[i, j] = Gij(solver, i, j, mk)
-    end
-    α0 = zeros(mk + 1)
-    α0[mk+1] = 1.0
-    αs = view(solver.G, 1:mk+1, 1:mk+1) \ α0
-    fill!(ρ, zero(eltype(ρ)))
-    for i in 1:mk
-        ρ .+= αs[i] .* (solver.ρs[i] .+ solver.β .* solver.Δρs[i])
-    end
-    ρ
+    @error "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
+    return nothing
 end

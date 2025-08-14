@@ -38,11 +38,11 @@ Return the convolution function of the geometry `geom`.
 conv_func(geom::AbstractGeometry; fft::Bool)
 
 """
-    boundary(geom::AbstractGeometry, x)
+    isboundary(geom::AbstractGeometry, x)
 
 Check if the coordinate `x` is within a region controlled by the boundary conditions of the geometry `geom`.
 """
-boundary(geom::AbstractGeometry, x) = x -> false
+isboundary(geom::AbstractGeometry, x) = x -> false
 
 """
     ensure_padding!(geom::AbstractGeometry, pad::Real)
@@ -51,8 +51,13 @@ Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
 """
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
-function boundary_to_zero!(a::AbstractArray, geom::AbstractGeometry)
-    map!((v, x) -> boundary(geom, x) ? zero(v) : v, a, a, coordinates(geom))
+"""
+    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(x, v) -> zero(v))
+
+Sets values of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
+"""
+function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(x, v) -> zero(v))
+    map!((x, v) -> isboundary(geom, x) ? boundary_func(x, v) : v, a, coordinates(geom), a)
 end
 
 """
@@ -62,7 +67,7 @@ Return the volume of the domain, thereby excluding boundary regions.
 """
 function volume(geom::AbstractGeometry)
     a = ones(floattype(geom), size(coordinates(geom)))
-    boundary_to_zero!(a, geom)
+    set_boundary!(a, geom)
     integrate_func(geom)(a)
 end
 
@@ -73,7 +78,7 @@ Construct a one-dimensional coordinate system with length `L`, discretization `d
 
 !!! note
     This constructs a truly one-dimensional system.
-    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref) or [`SphericalGeometry`](@ref).
+    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref) or [`SphericalShellGeometry`](@ref).
 """
 struct OneDimensionalGeometry{T} <: AbstractGeometry{T}
     L::T
@@ -104,7 +109,7 @@ function conv_func(geom::OneDimensionalGeometry; fft=true)
     (f, g) -> conv1d(f, g, geom.dx; fft, convplan)
 end
 
-boundary(geom::OneDimensionalGeometry, x::Real) = x < 0 || x > geom.L
+isboundary(geom::OneDimensionalGeometry, x::Real) = x < 0 || x > geom.L
 
 function ensure_padding!(geom::OneDimensionalGeometry, pad::Real)
     if abs(geom.xs[1]) >= pad || geom.boundary == :periodic
@@ -150,7 +155,7 @@ function conv_func(geom::PlanarGeometry; fft=true)
     (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
 end
 
-boundary(geom::PlanarGeometry, z::Real) = z < 0 || z > geom.L
+isboundary(geom::PlanarGeometry, z::Real) = z < 0 || z > geom.L
 
 function ensure_padding!(geom::PlanarGeometry, pad::Real)
     if abs(geom.zs[1]) >= pad || geom.boundary == :periodic
@@ -162,52 +167,52 @@ function ensure_padding!(geom::PlanarGeometry, pad::Real)
 end
 
 """
-    SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
+    SphericalShellGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
 
-Construct a spherical three-dimensional coordinate system with maximum radius `R+Rsolute` and discretization `dr` around a solute of radius `Rsolute` with boundary conditions `boundary` (one of `:walls`).
+Construct a spherical three-dimensional coordinate system around a solute in a shell between `Rsolute` and `R+Rsolute` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
 All quantities are assumed to depend only on the radial coordinate ``r`` and to be integrated out over the solid angle ``\\Omega``.
 """
-struct SphericalGeometry{T} <: AbstractGeometry{T}
+struct SphericalShellGeometry{T} <: AbstractGeometry{T}
     R::T
     Rsolute::T
     rs::Vector{T}
     dr::T
     boundary::Symbol
-    function SphericalGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
+    function SphericalShellGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
         R, dr, Rsolute = promote(R, dr, Rsolute)
         Rsolute >= 1 || throw(ArgumentError("Rsolute must be ≥ 1"))
         boundaries = [:walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R).(Rsolute:dr:R+Rsolute)
-        Rsolute + 1 ∈ rs && R + Rsolute ∈ rs || throw(ArgumentError("dr must comply with the unit length and R"))
+        rs = typeof(R).(Rsolute+dr/2:dr:R+Rsolute)
+        isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
         new{typeof(R)}(R, Rsolute, rs, dr, boundary)
     end
 end
 
-total_dims(geom::SphericalGeometry) = 3
+total_dims(geom::SphericalShellGeometry) = 3
 
-coordinates(geom::SphericalGeometry) = geom.rs
+coordinates(geom::SphericalShellGeometry) = geom.rs
 
-function integrate_func(geom::SphericalGeometry)
+function integrate_func(geom::SphericalShellGeometry)
     rs = copy(geom.rs)
     rssquared = rs .* rs
     f -> 4π * geom.dr * sum(f .* rssquared)
 end
 
-function conv_func(geom::SphericalGeometry; fft=true)
+function conv_func(geom::SphericalShellGeometry; fft=true)
     rs = copy(geom.rs)
     convplan = fft ? plan_conv1d_fft(rs) : nothing
-    (f, g) -> convradial(f, g, rs; fft, convplan)
+    (f, g) -> conv_spherical_shell(f, g, rs; fft, convplan)
 end
 
-boundary(geom::SphericalGeometry, r::Real) = r < geom.Rsolute || r > geom.Rsolute + geom.R
+isboundary(geom::SphericalShellGeometry, r::Real) = r < geom.Rsolute || r > geom.Rsolute + geom.R
 
-function ensure_padding!(geom::SphericalGeometry, pad::Real)
+function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
     pad <= geom.Rsolute || throw(ArgumentError("pad must be ≤ Rsolute"))
     if geom.Rsolute - geom.rs[begin] >= pad
         return
     end
     dr = geom.dr
     empty!(geom.rs)
-    append!(geom.rs, -pad+geom.Rsolute:dr:geom.R+geom.Rsolute+pad)
+    append!(geom.rs, -pad+geom.Rsolute+dr/2:dr:geom.R+geom.Rsolute+pad)
 end

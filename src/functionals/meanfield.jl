@@ -49,7 +49,7 @@ const LennardJonesMeanFieldFunctional = MeanFieldFunctional
 Construct the mean-field functional for the truncated Lennard-Jones fluid in the geometry `geom`.
 
 The truncated Lennard-Jones pair potential has the form ``\\phi(r) = 4 \\epsilon ((\\sigma / r)^{-12} - (\\sigma / r)^{-6})`` for interparticle distance ``r = \\vert\\vec{r} - \\vec{r}'\\vert < r_\\mathrm{cut}`` and is ``0`` for ``r \\geq r_\\mathrm{cut}``.
-The attractive part relevant for the mean-field functional is defined as ``\\phi_\\mathrm{att}(r) = \\phi(r)`` for ``r \\geq r_\\mathrm{min} = 2^(1 / 6) \\sigma`` and ``\\phi_\\mathrm{att}(r) = -\\epsilon`` for ``r < r_\\mathrm{min}``.
+The attractive part relevant for the mean-field functional is defined as ``\\phi_\\mathrm{att}(r) = \\phi(r)`` for ``r \\geq r_\\mathrm{min} = 2^{1 / 6} \\sigma`` and ``\\phi_\\mathrm{att}(r) = -\\epsilon`` for ``r < r_\\mathrm{min}``.
 
 The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
 
@@ -74,9 +74,9 @@ function LennardJonesMeanFieldFunctional(geom::OneDimensionalGeometry; σ::Real=
     LennardJonesMeanFieldFunctional{floattype(geom),typeof(geom)}(geom; σ, ϕ_att_func, pad=rcut)
 end
 
-function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
-    if typeof(geom) <: SphericalGeometry
-        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional for SphericalGeometry is only valid if rcut ≤ 2 * Rsolute"))
+function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
+    if typeof(geom) <: SphericalShellGeometry
+        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * Rsolute"))
     end
     function ϕ_LJ_att_integratedout(r; σ, ϵ, rcut)
         # ϕ_att(|r⃗|) of the truncated LJ fluid integrated out in planar geometry or in spherical geometry if rcut <= 2 * Rsolute
