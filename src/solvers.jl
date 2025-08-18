@@ -43,7 +43,7 @@ function step!(ρ::AbstractArray, solver::PicardSolver, ρEL::AbstractArray, Δ�
 end
 
 """
-    AndersonSolver(geom; m=10, β=0.15)
+    AndersonSolver(geom; m=10, α=0.15, cond_threshold=1000)
 
 Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m`.
 `α` controls the mixing ratio of old state and new guess as in [`PicardSolver`](@ref).
@@ -58,7 +58,7 @@ struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <
     ρELs::Vector{A}
     ΔρELs::Vector{A}
     F::M
-    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.3, cond_threshold::Real=1000) where {T<:Real,Geom<:AbstractGeometry{T}}
+    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.15, cond_threshold::Real=1000) where {T<:Real,Geom<:AbstractGeometry{T}}
         coords = coordinates(geom)
         F = zeros(T, size(coords)..., m)
         new{T,Geom,typeof(coords),typeof(F)}(α, cond_threshold, typeof(coords)[], typeof(coords)[], F)
@@ -120,7 +120,7 @@ Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
 
-Return the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
+Find the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
 
 ``\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)``
 
@@ -129,8 +129,10 @@ The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the 
 The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
 Specify either `μ` or `ρ̄` as a keyword argument.
 
+The function returns a NamedTuple with the keys `ρ` and `success`.
+
 !!! note
-    If no solution was found, the function returns `nothing`.
+    If no solution was found, `success` is `false` and `ρ` contains the density profile of the last iteration.
     In this case, it might help to increase `maxiter` or to change the `solver`.
 
 # Arguments
@@ -175,6 +177,7 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
     foreach(init, callbacks)
     ΔρELabsmax = 0
     iteration = 0
+    converged = false
     while true
         # Evaluate Euler-Lagrange equation
         ρEL .= exp.(c₁(ρ, T) .- βVext) ./ σ^d
@@ -198,9 +201,15 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
         # Check termination conditions (convergence, divergence, maximum number of iterations)
         if ΔρELabsmax < tol
             @info "converged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax) < $(tol))"
-            return ρ
+            converged = true
+            break
+        end
+        if !isfinite(ΔρELabsmax)
+            @error "diverged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
+            break
         end
         if !isfinite(ΔρELabsmax) || iteration >= maxiter
+            @error "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
             break
         end
         # Update density profile
@@ -208,6 +217,5 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
         clamp!(ρ, 0, Inf)
         iteration += 1
     end
-    @error "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
-    return nothing
+    return (; ρ=ρ, converged=converged)
 end

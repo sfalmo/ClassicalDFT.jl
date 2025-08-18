@@ -3,20 +3,21 @@ module ClassicalDFTFixedPointAccelerationExt
 using FixedPointAcceleration: fixed_point_new_input
 using ClassicalDFT: ClassicalDFT, AbstractSolver, AbstractGeometry, coordinates
 
-struct FixedPointAccelerationJLSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M<:AbstractMatrix{T}} <: AbstractSolver{T,Geom}
+struct FixedPointAccelerationJLSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M<:AbstractMatrix{T},K} <: AbstractSolver{T,Geom}
     ρs::Vector{A}
     ρELs::Vector{A}
     inputs::M
     outputs::M
     Algorithm::Symbol
-    kwargs
+    kwargs::K
 end
 
 function ClassicalDFT.FixedPointAccelerationJLSolver(geom::Geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...) where {T<:Real,Geom<:AbstractGeometry{T}}
     coords = coordinates(geom)
     inputs = zeros(T, length(coords), m)
     outputs = copy(inputs)
-    FixedPointAccelerationJLSolver{T,Geom,typeof(coords),typeof(inputs)}(typeof(coords)[], typeof(coords)[], inputs, outputs, Algorithm, merge(default_kwargs, kwargs))
+    merged_kwargs = merge(default_kwargs, kwargs)
+    FixedPointAccelerationJLSolver{T,Geom,typeof(coords),typeof(inputs),typeof(merged_kwargs)}(typeof(coords)[], typeof(coords)[], inputs, outputs, Algorithm, merged_kwargs)
 end
 
 function ClassicalDFT.step!(ρ::AbstractArray, solver::FixedPointAccelerationJLSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)

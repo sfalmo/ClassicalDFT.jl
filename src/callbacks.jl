@@ -25,7 +25,7 @@ end
 """
     PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, io::IO=stdout)
 
-Print various `quantities` during minimization.
+Print various `quantities` during iteration.
 
 Possible elements of `quantities` are `"iteration"`, `"‖ΔρEL‖"`, `"Ω"`, `"μ"`, `"ρ̄"`.
 `every` sets the interval in terms of the iteration count to print output.

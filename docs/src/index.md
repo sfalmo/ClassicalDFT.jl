@@ -9,7 +9,7 @@ A package for classical density functional theory.
 ## Features
 
 - Implementations of common [functionals](@ref Functionals) in different [geometries](@ref Geometries)
-- Simple [minimization](@ref Minimization) interface
+- Simple [`solve`](@ref Solvers) interface
 - Monitoring with [callbacks](@ref Callbacks)
 - Easy to extend and customize
 

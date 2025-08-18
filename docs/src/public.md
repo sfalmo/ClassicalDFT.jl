@@ -1,6 +1,6 @@
 # Public interface
 
-## Minimization
+## Solvers
 
 ```@docs
 solve
@@ -9,7 +9,7 @@ solve
 ```@autodocs
 Modules = [ClassicalDFT]
 Private = false
-Pages = ["minimization.jl"]
+Pages = ["solvers.jl"]
 Filter = t -> t !== solve
 ```
 

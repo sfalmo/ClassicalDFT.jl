@@ -14,11 +14,13 @@ makedocs(
     ),
     pages=[
         "Home" => "index.md",
-        "Guide" => "guide.md",
+        "Theoretical background" => "theory.md",
+        "Getting started" => "basics.md",
         "Examples" => "examples.md",
         "Library" => [
             "Public" => "public.md",
             "Internal" => "internal.md",
-        ]
+        ],
+        "Development guide" => "dev.md"
     ]
 )

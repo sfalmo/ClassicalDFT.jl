@@ -14,7 +14,7 @@ geom = OneDimensionalGeometry(L, dx; boundary=:walls)
 functional = PercusFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 2.0
-ρ = solve(functional; Vext, T, μ)
+ρ = solve(functional; Vext, T, μ).ρ
 plot(coordinates(geom), ρ, label="ρ(x)")
 savefig("HR_walls.svg"); nothing # hide
 ```
@@ -36,7 +36,7 @@ geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 3.0
-ρ = solve(functional; Vext, T, μ)
+ρ = solve(functional; Vext, T, μ).ρ
 plot(coordinates(geom), ρ, label="ρ(z)")
 savefig("HS_walls.svg"); nothing # hide
 ```
@@ -58,7 +58,7 @@ geom = SphericalShellGeometry(R, dr, Rsolute)
 functional = RosenfeldFunctional(geom)
 Vext(r) = 0
 T, μ = 1.0, 3.0
-ρ = solve(functional; Vext, T, μ)
+ρ = solve(functional; Vext, T, μ).ρ
 plot(coordinates(geom), ρ, label="ρ(r)")
 savefig("HS_spherical.svg"); nothing # hide
 ```
@@ -72,7 +72,7 @@ The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional p
 ### Hard-wall confinement
 
 Let's use the [`AndersonSolver`](@ref) in the following, which is usually more efficient than the default [`PicardSolver`](@ref).
-The progress of the minimization is monitored with [`PrintCallback`](@ref).
+The progress of the iteration is monitored with [`PrintCallback`](@ref).
 
 ```@example
 using Plots
@@ -85,8 +85,8 @@ functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFiel
 Vext(z) = 0
 T, μ = 1.5, 1.0
 solver = AndersonSolver(geom)
-callbacks = [PrintCallback(["iteration", "‖Δρ‖"]; every=10)]
-ρ = solve(functional; Vext, T, μ, solver, callbacks)
+callbacks = [PrintCallback(["iteration", "‖ΔρEL‖"]; every=10)]
+ρ = solve(functional; Vext, T, μ, solver, callbacks).ρ
 plot(coordinates(geom), ρ, label="ρ(z)")
 savefig("LJ_walls.svg"); nothing # hide
 ```
@@ -110,7 +110,7 @@ Vext(x) = 0
 ρ̄ = 0.3
 T = 0.9
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
-ρ = solve(functional; Vext, T, ρ̄, ρ_init)
+ρ = solve(functional; Vext, T, ρ̄, ρ_init).ρ
 plot(coordinates(geom), ρ, label="ρ(z)")
 savefig("LJ_coex.svg"); nothing # hide
 ```

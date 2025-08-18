@@ -7,7 +7,7 @@ include("functionals.jl")
 include("functionals/fmt.jl")
 include("functionals/meanfield.jl")
 include("callbacks.jl")
-include("minimization.jl")
+include("solvers.jl")
 
 export OneDimensionalGeometry,
     PlanarGeometry, SphericalShellGeometry,

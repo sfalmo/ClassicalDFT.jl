@@ -1,11 +1,11 @@
 # Internals
 
-## [Minimization](@id Internal-Minimization)
+## [Solvers](@id Internal-Solvers)
 
 ```@autodocs
 Modules = [ClassicalDFT]
 Public = false
-Pages = ["minimization.jl"]
+Pages = ["solvers.jl"]
 ```
 
 ## [Geometries](@id Internal-Geometries)

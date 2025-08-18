@@ -28,7 +28,7 @@ using Test
         geom = OneDimensionalGeometry(L, dx; boundary)
         functional = PercusFunctional(geom; σ)
         T, μ = 1.0, 2.0
-        ρ = solve(functional; T, μ)
+        ρ = solve(functional; T, μ).ρ
         functional, ρ
     end
 
@@ -38,7 +38,7 @@ using Test
         geom = PlanarGeometry(L, dz; boundary)
         functional = fmt_functional(geom; σ)
         T, μ = 1.0, 3.0
-        ρ = solve(functional; T, μ)
+        ρ = solve(functional; T, μ).ρ
         functional, ρ
     end
 
@@ -48,7 +48,7 @@ using Test
         geom = PlanarGeometry(L, dz; boundary)
         functional = CompositeFunctional(geom, (RosenfeldFunctional, σ=σ), (LennardJonesMeanFieldFunctional, σ=σ))
         T, μ = 1.5, -1.0
-        ρ = solve(functional; T, μ)
+        ρ = solve(functional; T, μ).ρ
         functional, ρ
     end
 
