@@ -45,21 +45,33 @@ end
 """
     AndersonSolver(geom; m=10, β=0.15)
 
-Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m` and damping factor `β`.
+Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m`.
+`α` controls the mixing ratio of old state and new guess as in [`PicardSolver`](@ref).
+The matrix of previous iterates must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
 
 !!! note
-    If the iteration fails, reducing the value of `β` might help.
+    If the iteration fails, reducing the value of `α` might help.
 """
 struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <: AbstractSolver{T,Geom}
-    β::T
+    α::T
+    cond_threshold::T
     ρELs::Vector{A}
     ΔρELs::Vector{A}
     F::M
-    function AndersonSolver(geom::Geom; m::Int=10, β::Real=0.15) where {T<:Real,Geom<:AbstractGeometry{T}}
+    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.3, cond_threshold::Real=1000) where {T<:Real,Geom<:AbstractGeometry{T}}
         coords = coordinates(geom)
         F = zeros(T, size(coords)..., m)
-        new{T,Geom,typeof(coords),typeof(F)}(β, typeof(coords)[], typeof(coords)[], F)
+        new{T,Geom,typeof(coords),typeof(F)}(α, cond_threshold, typeof(coords)[], typeof(coords)[], F)
     end
+end
+
+function fill_F(solver::AndersonSolver)
+    mk = length(solver.ΔρELs) - 1
+    F = selectdim(solver.F, ndims(solver.F), 1:mk)
+    for i in 1:mk
+        selectdim(F, ndims(F), i) .= solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+    end
+    F
 end
 
 function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
@@ -70,23 +82,18 @@ function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, �
     end
     push!(solver.ρELs, copy(ρEL))
     push!(solver.ΔρELs, copy(ΔρEL))
-    mk = length(solver.ΔρELs) - 1
-    F = selectdim(solver.F, ndims(solver.F), 1:mk)
-    for i in 1:mk
-        selectdim(F, ndims(F), i) .= solver.ΔρELs[i+1] .- solver.ΔρELs[i]
-    end
-    if size(F)[end] == 0
-        ρ .+= solver.β .* ΔρEL
-        return ρ
+    F = fill_F(solver)
+    while size(F)[end] > 0 && cond(F) > solver.cond_threshold
+        popfirst!(solver.ρELs)
+        popfirst!(solver.ΔρELs)
+        F = fill_F(solver)
     end
     γs = F \ ΔρEL
-    ρ .= ρEL
-    for i in 1:mk
-        ρ .-= γs[i] .* (solver.ρELs[i+1] .- solver.ρELs[i])
-    end
-    ρ .-= (1 - solver.β) .* ΔρEL
-    for i in 1:mk
-        ρ .+= (1 - solver.β) .* γs[i] .* selectdim(F, ndims(F), i)
+    # The following is a simplified form of the damped iteration: ρ ← (1 - α) * ρ + α * ρ_Anderson
+    # It should also be possible to use the history of all ρs in the (1 - α) term, see p.5 of the above link
+    ρ .+= solver.α .* ΔρEL
+    for i in eachindex(γs)
+        ρ .-= solver.α .* γs[i] .* (solver.ρELs[i+1] .- solver.ρELs[i])
     end
     ρ
 end
@@ -95,7 +102,7 @@ end
   FixedPointAccelerationJLSolver(geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
 
 Construct a solver which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
-`Algorithm` chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
+[`Algorithm`](https://s-baumann.github.io/FixedPointAcceleration.jl/dev/2_Algorithms/) chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
 The remaining keyword arguments override the sane defaults in `default_kwargs` and are forwarded to [`FixedPointAcceleration.fixed_point_new_input`](https://s-baumann.github.io/FixedPointAcceleration.jl/stable/6_api/#FixedPointAcceleration.fixed_point_new_input).
 
 !!! note
@@ -198,7 +205,6 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
         end
         # Update density profile
         step!(ρ, solver, ρEL, ΔρEL)
-        set_boundary!(ρ, geom)
         clamp!(ρ, 0, Inf)
         iteration += 1
     end
