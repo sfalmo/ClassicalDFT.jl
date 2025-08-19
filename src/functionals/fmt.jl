@@ -117,6 +117,42 @@ function FMTWeights(geom::SphericalShellGeometry; σ::Real=1)
     weights
 end
 
+function FMTWeights(geom::SphericalGeometry; σ::Real=1)
+    σ = floattype(geom)(σ)
+    R = σ / 2
+    rs = geom.rs .- geom.rs[1] # correct possible offset
+    dr = geom.dr
+    isinteger(R / dr) || @warn "non-optimal grid spacing dr=$dr for R=$R"
+    ω = Dict{Int,Vector{floattype(geom)}}()
+    ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
+    ω_funcs = Dict(
+        2 => r -> dirac(R - r, dr),
+        3 => r -> heaviside(R - r)
+    )
+    ω⃗_funcs = Dict(
+        2 => r -> [ω_funcs[3](r)]
+    )
+    for a in keys(ω_funcs)
+        ω[a] = ω_funcs[a].(rs)
+        ω[a][2:end] += reverse(ω[a])[1:end-1]
+    end
+    for a in keys(ω⃗_funcs)
+        ω⃗[a] = ω⃗_funcs[a].(rs)
+        ω⃗[a][2:end] -= reverse(ω⃗[a])[1:end-1]
+    end
+    linindep_keys_scalar = [2, 3]
+    linindep_keys_vectorial = [2]
+    ω[0] = deepcopy(ω[2])
+    ω[1] = deepcopy(ω[2])
+    ω⃗[1] = deepcopy(ω⃗[2])
+    δn_δρ = deepcopy(ω)
+    δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
+    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    fill_lindep!(ω, ω⃗, weights)
+    fill_lindep!(δn_δρ, δn⃗_δρ, weights)
+    weights
+end
+
 geometry(weights::FMTWeights) = weights.geom
 
 function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
@@ -250,15 +286,17 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
     ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗)
 end
 
-const RosenfeldFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:Rosenfeld}
+const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalGeometry{T}}
+
+const RosenfeldFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:Rosenfeld}
 
 """
-    RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
+    RosenfeldFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
 
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
-RosenfeldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ)
+RosenfeldFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
     Φ .= Φ1(n, n⃗) .+ Φ2(n, n⃗) .+ Φ3(n, n⃗)

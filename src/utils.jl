@@ -116,13 +116,7 @@ See also [`SphericalShellGeometry`](@ref), [`conv1d`](@ref).
 function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     result = rs .* f
-    result .= conv1d(result, g, dr; kwargs...) ./ rs
-    for i in keys(rs)
-        if rs[i] == 0.0
-            result[i] = 0
-        end
-    end
-    result
+    conv1d(result, g, dr; kwargs...) ./ rs
 end
 
 function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
@@ -131,11 +125,6 @@ function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, g⃗::Abstract
     rf = rs .* f
     setindex!.(result, (conv1d(rf, getindex.(g⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(g⃗, 2), dr; kwargs...) ./ rs) ./ rs, 1)
     setindex!.(result, 0, 2)
-    for i in keys(rs)
-        if rs[i] == 0.0
-            result[i] .= 0
-        end
-    end
     result
 end
 
@@ -143,40 +132,47 @@ function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVec
     getindex.(conv_spherical_shell(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
 end
 
-
-# Experimental, currently not used
-
-function fftradial_native(f::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
+function fftradial(f::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
     rf = rs .* f
     logicalrf = vcat(rf, -reverse(rf)[1:end-1])
-    ks = rfftfreq(length(logicalrf), float(1 / dr))
+    ks = rfftfreq(length(logicalrf), 1 / dr)
     result = -imag(rfft(logicalrf)) ./ ks
     result[1] = 4π * sum(f .* rs .* rs)
     result * dr
 end
 
-ifftradial_native(f::AbstractVector{<:AbstractFloat}, ks::AbstractVector{<:Real}) = fftradial_native(f, ks)
+ifftradial(f::AbstractVector{<:AbstractFloat}, ks::AbstractVector{<:Real}) = fftradial(f, ks)
 
-function fftradial_native(f⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
+function fftradial(f⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
     f = getindex.(f⃗, 1)
     rf = rs .* f
     logicalf = vcat(f, reverse(f)[1:end-1])
     logicalrf = vcat(rf, reverse(rf)[1:end-1])
-    ks = rfftfreq(length(logicalf), float(1 / dr))
+    ks = rfftfreq(length(logicalf), 1 / dr)
     sinpart = -imag(rfft(logicalf)) ./ (ks .* ks)
     cospart = real(rfft(logicalrf)) ./ ks
     result = cospart - sinpart
     result[1] = 0
-    [[e] for e in result]
+    eltype(f⃗)[[e] for e in result]
 end
 
-ifftradial_native(f⃗::AbstractVector{<:SVector}, ks::AbstractVector{<:Real}) = -fftradial_native(f⃗, ks)
+ifftradial(f⃗::AbstractVector{<:SVector}, ks::AbstractVector{<:Real}) = -fftradial(f⃗, ks)
 
-function convradial_native(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
+function conv_spherical(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
-    ks = rfftfreq(2 * (length(f) - 1), float(1 / dr))
-    result = ifftradial_native(fftradial_native(f, rs) .* fftradial_native(g, rs), ks)
+    ks = rfftfreq(2 * (length(f) - 1), 1 / dr)
+    f̃g̃ = fftradial(f, rs) .* fftradial(g, rs)
+    result = ifftradial(f̃g̃, ks)
     eps_to_zero!(result)
+end
+
+function conv_spherical(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
+    result = conv_spherical(f, getindex.(g⃗, 1), rs)
+    eltype(g⃗)[[r] for r in result]
+end
+
+function conv_spherical(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
+    conv_spherical(getindex.(f⃗, 1), getindex.(g⃗, 1), rs)
 end

@@ -223,3 +223,46 @@ function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
     empty!(geom.rs)
     append!(geom.rs, -pad+geom.Rsolute+dr/2:dr:geom.R+geom.Rsolute+pad)
 end
+
+"""
+    SphericalGeometry(R::Real, dr::Real; boundary=:reflective)
+
+Construct a spherical three-dimensional coordinate system from the origin to `R` with discretization `dr` and boundary conditions `boundary` (one of `:reflective`).
+All quantities are assumed to depend only on the radial coordinate ``r``.
+"""
+struct SphericalGeometry{T} <: AbstractGeometry{T}
+    R::T
+    rs::Vector{T}
+    dr::T
+    boundary::Symbol
+    function SphericalGeometry(R::Real, dr::Real; boundary=:reflective)
+        R, dr = promote(R, dr)
+        boundaries = [:reflective]
+        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        rs = typeof(R).(dr/2:dr:R)
+        isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
+        new{typeof(R)}(R, rs, dr, boundary)
+    end
+end
+
+total_dims(geom::SphericalGeometry) = 3
+
+coordinates(geom::SphericalGeometry) = geom.rs
+
+function integrate_func(geom::SphericalGeometry)
+    rs = copy(geom.rs)
+    rssquared = rs .* rs
+    f -> 4π * geom.dr * sum(f .* rssquared)
+end
+
+function conv_func(geom::SphericalGeometry; fft=true)
+    rs = copy(geom.rs)
+    # TODO: convplan
+    (f, g) -> conv_spherical(f, g, rs)
+end
+
+isboundary(geom::SphericalGeometry, r::Real) = false
+
+function ensure_padding!(geom::SphericalGeometry, pad::Real)
+    nothing
+end

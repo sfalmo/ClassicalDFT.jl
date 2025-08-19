@@ -1,7 +1,7 @@
 module ClassicalDFTPlotsExt
 
 using Plots: Plots, plot, plot!, gui
-using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackArgs, coordinates
+using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackArgs, coordinates, geometry
 
 function Plots.plot(geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)
     plot(coordinates(geom), a, args...; kwargs...)

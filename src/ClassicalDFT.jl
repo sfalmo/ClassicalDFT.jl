@@ -10,7 +10,7 @@ include("callbacks.jl")
 include("solvers.jl")
 
 export OneDimensionalGeometry,
-    PlanarGeometry, SphericalShellGeometry,
+    PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
     total_dims, coordinates
 export CompositeFunctional,
     PercusFunctional,
