@@ -3,7 +3,9 @@ Class of mean-field functionals.
 
 The excess free energy is given by
 
-``F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho(\\vec{r}) \\rho(\\vec{r}') \\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)``
+```math
+F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho(\\vec{r}) \\rho(\\vec{r}') \\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)
+```
 
 where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field approximation.
 
@@ -25,19 +27,21 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}
 end
 
 function Fexc_func(functional::MeanFieldFunctional)
-    integrate = integrate_func(functional.geom)
-    conv = conv_func(functional.geom)
+    integrate = integrate_func(geometry(functional))
+    conv = conv_func(geometry(functional))
+    integrand = zero(coordinates(geometry(functional)))
     ϕ_att = functional.ϕ_att
-    function Fexc(ρ::AbstractArray, T::Real)
-        0.5 * integrate(ρ .* conv(ρ, ϕ_att))
+    function Fexc(ρ::AbstractArray, T::Real=1)
+        integrand .= ρ .* conv(ρ, ϕ_att)
+        0.5 * integrate(integrand)
     end
 end
 
-function c₁_func(functional::MeanFieldFunctional)
-    conv = conv_func(functional.geom)
+function c1_func(functional::MeanFieldFunctional)
+    conv = conv_func(geometry(functional))
     ϕ_att = functional.ϕ_att
-    function c₁(ρ::AbstractArray, T::Real)
-        -conv(ρ, ϕ_att) ./ T
+    function c1(ρ::AbstractArray, T::Real=1)
+        .-conv(ρ, ϕ_att) ./ T
     end
 end
 

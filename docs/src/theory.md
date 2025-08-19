@@ -1,10 +1,12 @@
 # Theoretical background
 
-Classical density functional theory[^1][^2] is based on the functional minimization of the grand potential ``\Omega([\rho], T)`` with respect to the density profile ``\rho(\vec{r})``,
+Classical density functional theory[^1][^2][^3] is based on the functional minimization of the grand potential ``\Omega([\rho], T)`` with respect to the density profile ``\rho(\vec{r})``,
 
 [^1]: R. Evans, [Adv. Phys. **28**, 143](https://doi.org/10.1080/00018737900101365) (1979).
 
-[^2]: J.-P. Hansen and I. R. McDonald, Theory of Simple Liquids with Applications to Soft Matter (Elsevier, Amsterdam, 2013).
+[^2]: R. Evans, in *Fundamentals of Inhomogeneous Fluids*, edited by D. Henderson (Marcel Dekker, New York, 1992), Chap. 3, pp. 85--176.
+
+[^3]: J.-P. Hansen and I. R. McDonald, *Theory of Simple Liquids with Applications to Soft Matter* (Elsevier, Amsterdam, 2013).
 
 ```math
 \frac{\delta \Omega([\rho], T)}{\delta \rho(\vec{r})} = 0.
@@ -24,13 +26,14 @@ The nontrivial effects of internal interactions are captured entirely by the one
 c_1(\vec{r}; [\rho], T) = - \beta \frac{\delta F_\mathrm{exc}([\rho], T)}{\delta \rho(\vec{r})},
 ```
 
-which follows from the excess Helmholtz free energy functional ``F_\mathrm{exc}([\rho], T)`` upon functional differentiation.
+which follows from functional differentiation of the excess Helmholtz free energy functional ``F_\mathrm{exc}([\rho], T)``.
 Therefore, ``c_1(\vec{r}; [\rho], T)`` is itself a functional of the density profile.
 
 For practically all types of interacting particles, only approximate forms of ``c_1(\vec{r}; [\rho], T)`` (or equivalently of its generating functional ``F_\mathrm{exc}([\rho], T)``) are known.
-A well-studied system is the athermal hard-sphere fluid, for which highly accurate approximations of ``F_\mathrm{exc}[\rho]`` can be constructed.[^3]
-The hard-rod fluid in one dimension is one of the few exactly solvable models, for which the excess free energy functional has first been derived by Percus.[^4]
+A well-studied system is the hard-sphere fluid, for which highly accurate approximations of ``F_\mathrm{exc}[\rho]`` can be constructed using fundamental measure theory (FMT).[^4]
+The hard-rod fluid in one dimension is one of the few exactly solvable models, for which the excess free energy functional has first been derived by Percus.[^5]
+Interparticle attraction is commonly incorporated via a mean-field contribution to the functional, which can account for arising phase transitions.
 
-[^3]: R. Roth, [J. Phys. Condens. Matter **22**, 063102](https://doi.org/10.1088/0953-8984/22/6/063102) (2010).
+[^4]: R. Roth, [J. Phys. Condens. Matter **22**, 063102](https://doi.org/10.1088/0953-8984/22/6/063102) (2010).
 
-[^4]: J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976).
+[^5]: J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976).

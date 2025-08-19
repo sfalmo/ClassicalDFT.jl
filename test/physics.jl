@@ -15,11 +15,11 @@ using Test
     Z_PY_compressibility(η) = (1 + η + η^2) / (1 - η)^3
 
     function Z(functional, ρb, T)
-        V = ClassicalDFT.volume(functional.geom)
+        V = ClassicalDFT.volume(geometry(functional))
         Fexc = Fexc_func(functional)
-        c₁ = c₁_func(functional)
-        ρ = zero(coordinates(functional.geom)) .+ ρb
-        (1 - c₁(ρ, T)[1]) - Fexc(ρ, T) / (V * T * ρb)
+        c1 = c1_func(functional)
+        ρ = zero(coordinates(geometry(functional))) .+ ρb
+        (1 - c1(ρ, T)[1]) - Fexc(ρ, T) / (V * T * ρb)
     end
 
     function HR(boundary=:walls, σ=1.0)
@@ -76,7 +76,7 @@ using Test
         for (system, expectation) in [(HR, expectation_HR), (HS, expectation_HS)]
             @testset "$system" begin
                 functional, ρ = test_systems[(system, :periodic, 1.0)]
-                integrate = ClassicalDFT.integrate_func(functional.geom)
+                integrate = ClassicalDFT.integrate_func(geometry(functional))
                 weights = functional.weights
                 for a in weights.linindep_keys_scalar
                     @test integrate(weights.ω[a]) ≈ expectation["scalar"][a] atol=1e-4
@@ -96,7 +96,7 @@ using Test
                 @test all(ρ .== ρ[1])
                 ρb = ρ[1]
                 @test ρb > 0
-                d = total_dims(functional.geom)
+                d = total_dims(geometry(functional))
                 @test Z(functional, ρb, 1.0) ≈ Z_analytic(η(ρ[1]; d)) atol=atol
             end
         end
@@ -109,7 +109,7 @@ using Test
                 @test all(ρ_bulk .== ρ_bulk[1])
                 ρb = ρ_bulk[1]
                 functional_walls, ρ_walls = test_systems[(system, :walls, 1.0)]
-                rs = coordinates(functional_walls.geom)
+                rs = coordinates(geometry(functional_walls))
                 ρ = ρ_walls[rs.>0]
                 ρ_contact = ρ[1] + 0.5 * (ρ[1] - ρ[2]) # linear extrapolation to wall for better accuracy
                 @test ρ_contact > 0
@@ -123,10 +123,10 @@ using Test
             @testset "$system" begin
                 σ1 = 1.0
                 functional1, ρ1 = test_systems[(system, :walls, σ1)]
-                geom1 = functional1.geom
+                geom1 = geometry(functional1)
                 σ2 = 0.5
                 functional2, ρ2 = test_systems[(system, :walls, σ2)]
-                geom2 = functional2.geom
+                geom2 = geometry(functional2)
 
                 atol = 1e-7
                 # unscaled coordinates and densities should not be equal

@@ -2,9 +2,9 @@
 
 The main utility of ClassicalDFT.jl is the [`solve`](@ref) function, which attempts to find a density profile that solves the Euler-Lagrange equation of classical DFT self-consistently.
 
-For this, one has to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential, chemical potential, temperature).
+For this, one needs to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as further relevant parameters of the system (external potential, chemical potential, temperature).
 
-In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate, and choose implicit hard walls at the boundaries with `boundary=:walls`.
+In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and are translationally invariant along the ``x`` and ``y`` directions, and we choose implicit hard walls at the boundaries with `boundary=:walls`.
 To describe a confined hard-sphere fluid, a [`RosenfeldFunctional`](@ref) is constructed in this geometry, the external potential `Vext` within the box is set to zero, and typical values for temperature `T` and the chemical potential `μ` are chosen.
 
 ```julia

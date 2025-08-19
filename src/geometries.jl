@@ -6,6 +6,13 @@ Return the type used for floating-point data and calculations.
 floattype(::Type{<:AbstractGeometry{T}}) where {T} = T
 floattype(geom::AbstractGeometry) = floattype(typeof(geom))
 
+function init_array(f::AbstractArray, geom::AbstractGeometry)
+    size(f) == size(coordinates(geom)) || throw(ArgumentError("array must match the coordinates of the geometry"))
+    floattype(geom).(f)
+end
+
+init_array(f::Function, geom::AbstractGeometry) = floattype(geom).(f.(coordinates(geom)))
+
 """
     total_dims(geom::AbstractGeometry)
 

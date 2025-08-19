@@ -7,6 +7,13 @@ floattype(::Type{<:AbstractFunctional{T}}) where {T} = T
 floattype(functional::AbstractFunctional) = floattype(typeof(functional))
 
 """
+    geometry(functional)
+
+Return the underlying geometry for which the functional was constructed.
+"""
+geometry(functional::AbstractFunctional) = functional.geom
+
+"""
     Ω_func(functional::AbstractFunctional)
 
 Return a function to evaluate the grand potential ``\\Omega`` for a given `functional`.
@@ -17,8 +24,8 @@ The returned function has the following signature:
 """
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
-    integrate = integrate_func(functional.geom)
-    idplusext = zero(coordinates(functional.geom))
+    integrate = integrate_func(geometry(functional))
+    idplusext = zero(coordinates(geometry(functional)))
     function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)
         idplusext .= T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
         replace!(idplusext, NaN => 0.0)
@@ -38,15 +45,15 @@ The returned function has the following signature:
 Fexc_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
-    c₁_func(functional::AbstractFunctional)
+    c1_func(functional::AbstractFunctional)
 
 Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
 
 The returned function has the following signature:
 
-    c₁(ρ::AbstractArray, T::Real=1)::AbstractArray
+    c1(ρ::AbstractArray, T::Real=1)::AbstractArray
 """
-c₁_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
+c1_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
     CompositeFunctional(geom::AbstractGeometry, functionals...)
@@ -97,16 +104,16 @@ function Fexc_func(functional::CompositeFunctional)
     end
 end
 
-function c₁_func(functional::CompositeFunctional)
-    c₁s = []
+function c1_func(functional::CompositeFunctional)
+    c1s = []
     for f in functional.functionals
-        push!(c₁s, c₁_func(f))
+        push!(c1s, c1_func(f))
     end
-    result = zero(coordinates(functional.geom))
-    function c₁(ρ::AbstractArray, T::Real)
+    result = zero(coordinates(geometry(functional)))
+    function c1(ρ::AbstractArray, T::Real)
         result .= 0
-        for c₁ in c₁s
-            result .+= c₁(ρ, T)
+        for c1 in c1s
+            result .+= c1(ρ, T)
         end
         result
     end

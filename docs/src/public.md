@@ -25,7 +25,6 @@ Pages = ["geometries.jl"]
 
 !!! note
     Constructors of functionals might modify the provided geometry (e.g. to add padding at the boundary).
-    Therefore, use [`coordinates(geom)`](@ref) only after the construction of a functional with the geometry `geom`.
 
 ```@autodocs
 Modules = [ClassicalDFT]

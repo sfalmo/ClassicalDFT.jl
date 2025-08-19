@@ -71,8 +71,8 @@ The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional p
 
 ### Hard-wall confinement
 
-Let's use the [`AndersonSolver`](@ref) in the following, which is usually more efficient than the default [`PicardSolver`](@ref).
-The progress of the iteration is monitored with [`PrintCallback`](@ref).
+In the following, the first few iterations are done with the default [`PicardSolver`](@ref) before switching to the [`AndersonSolver`](@ref), which is usually more efficient.
+The progress of the iterations is monitored with [`PrintCallback`](@ref).
 
 ```@example
 using Plots
@@ -84,9 +84,9 @@ geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 Vext(z) = 0
 T, μ = 1.5, 1.0
-solver = AndersonSolver(geom)
 callbacks = [PrintCallback(["iteration", "‖ΔρEL‖"]; every=10)]
-ρ = solve(functional; Vext, T, μ, solver, callbacks).ρ
+ρ = solve(functional; Vext, T, μ, callbacks, maxiter=50).ρ
+ρ = solve(functional; Vext, T, μ, callbacks, ρ_init=ρ, solver=AndersonSolver(geom)).ρ
 plot(coordinates(geom), ρ, label="ρ(z)")
 savefig("LJ_walls.svg"); nothing # hide
 ```

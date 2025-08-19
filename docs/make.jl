@@ -10,7 +10,8 @@ makedocs(
     sitename="ClassicalDFT.jl",
     repo=Documenter.Remotes.GitLab("gitlab.uni-bayreuth.de", "bt306964", "ClassicalDFT.jl"),
     format=Documenter.HTML(
-        edit_link=nothing
+        edit_link=nothing,
+        mathengine=Documenter.KaTeX(Dict(:macros => Dict("\\vec" => "\\mathbf{#1}")))
     ),
     pages=[
         "Home" => "index.md",

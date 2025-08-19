@@ -15,7 +15,9 @@ Construct a solver in the geometry `geom` that uses Picard iteration with mixing
 
 One iteration step has the form
 
-``\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}``
+```math
+\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}
+```
 
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
@@ -47,7 +49,7 @@ end
 
 Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m`.
 `α` controls the mixing ratio of old state and new guess as in [`PicardSolver`](@ref).
-The matrix of previous iterates must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
+To ensure numerical stability, the matrix of previous residue differences must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
 
 !!! note
     If the iteration fails, reducing the value of `α` might help.
@@ -88,6 +90,7 @@ function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, �
         popfirst!(solver.ΔρELs)
         F = fill_F(solver)
     end
+    @debug "Anderson history size: $(length(solver.ρELs))"
     γs = F \ ΔρEL
     # The following is a simplified form of the damped iteration: ρ ← (1 - α) * ρ + α * ρ_Anderson
     # It should also be possible to use the history of all ρs in the (1 - α) term, see p.5 of the above link
@@ -99,7 +102,7 @@ function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, �
 end
 
 """
-  FixedPointAccelerationJLSolver(geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
+    FixedPointAccelerationJLSolver(geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
 
 Construct a solver which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
 [`Algorithm`](https://s-baumann.github.io/FixedPointAcceleration.jl/dev/2_Algorithms/) chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
@@ -110,62 +113,65 @@ The remaining keyword arguments override the sane defaults in `default_kwargs` a
 """
 FixedPointAccelerationJLSolver(geom; kwargs...) = error("FixedPointAcceleration must be installed and loaded to use FixedPointAccelerationJLSolver")
 
-function Vext_init(Vext::AbstractArray, geom::AbstractGeometry)
-    size(Vext) == size(coordinates(geom)) || throw(ArgumentError("Vext must match the coordinates of the geometry"))
-    Vext
-end
-
-Vext_init(Vext::Function, geom::AbstractGeometry) = Vext.(coordinates(geom))
-
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
 
 Find the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
 
-``\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)``
+```math
+\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)
+```
 
 of classical DFT.
 The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the given `functional`.
 The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
 Specify either `μ` or `ρ̄` as a keyword argument.
 
-The function returns a NamedTuple with the keys `ρ` and `success`.
+The function returns a NamedTuple with the following keys:
+
+  - `ρ::AbstractArray`: Latest state of the density profile
+  - `converged::Bool`: Convergence indicator
+  - `iteration::Int`: Iteration count
+  - `ΔρELabsmax::Real`: Latest residue
+  - Further settings and quantities for reproducibility: `functional`, `solver`, `T`, `Vext`, `μ`, `ρ̄`
 
 !!! note
-    If no solution was found, `success` is `false` and `ρ` contains the density profile of the last iteration.
+    If no solution was found, `converged` is `false` and `ρ` contains the density profile of the last iteration.
     In this case, it might help to increase `maxiter` or to change the `solver`.
 
 # Arguments
-- `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
-- `T::Real=1.0`: Temperature
-- `μ::Union{Number, Missing}=missing`: Chemical potential
-- `ρ̄::Union{Number, Missing}=missing`: Mean density
-- `solver::AbstractSolver=PicardSolver(functional.geom)`: Solve method
-- `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
-- `maxiter::Integer=10000`: Maximum number of iterations
-- `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
+
+  - `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
+  - `T::Real=1.0`: Temperature
+  - `μ::Union{Number, Missing}=missing`: Chemical potential
+  - `ρ̄::Union{Number, Missing}=missing`: Mean density
+  - `ρ_init::Union{AbstractArray,Function}=zero`: Initial density profile
+  - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
+  - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
+  - `maxiter::Integer=10000`: Maximum number of iterations
+  - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Function=zero, solver::AbstractSolver=PicardSolver(functional.geom), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Union{AbstractArray,Function}=zero, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
     if !ismissing(μ) && !ismissing(ρ̄)
         error("specify only one of μ or ρ̄")
     end
-    geom = functional.geom
-    Vext = floattype(functional).(Vext_init(Vext, geom))
-    ρ = floattype(functional).(ρ_init.(coordinates(geom)))
-    c₁ = c₁_func(functional)
+    geom = geometry(functional)
+    Vext = init_array(Vext, geom)
+    ρ = init_array(ρ_init, geom)
+    c1 = c1_func(functional)
     set_boundary!(ρ, geom)
     integrate = integrate_func(geom)
     @info "starting iteration"
-    iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
 end
 
-function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
-    geom = functional.geom
+function iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    geom = geometry(functional)
     d = total_dims(geom)
     σ = functional.σ
     ρEL = zero(ρ)
@@ -180,7 +186,7 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
     converged = false
     while true
         # Evaluate Euler-Lagrange equation
-        ρEL .= exp.(c₁(ρ, T) .- βVext) ./ σ^d
+        ρEL .= exp.(c1(ρ, T) .- βVext) ./ σ^d
         set_boundary!(ρEL, geom)
         if !ismissing(βμ_fix)
             A = exp(βμ_fix)
@@ -208,8 +214,8 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
             @error "diverged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
             break
         end
-        if !isfinite(ΔρELabsmax) || iteration >= maxiter
-            @error "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
+        if iteration >= maxiter
+            @warn "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
             break
         end
         # Update density profile
@@ -217,5 +223,5 @@ function iteration_loop!(ρ, functional, c₁, integrate, Vext, T, μ, ρ̄, sol
         clamp!(ρ, 0, Inf)
         iteration += 1
     end
-    return (; ρ=ρ, converged=converged)
+    return (; ρ, converged, iteration, ΔρELabsmax, functional, solver, T, Vext, μ, ρ̄)
 end

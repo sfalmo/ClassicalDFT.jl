@@ -117,7 +117,9 @@ function FMTWeights(geom::SphericalShellGeometry; σ::Real=1)
     weights
 end
 
-function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(weights.geom))))
+geometry(weights::FMTWeights) = weights.geom
+
+function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
     ω = weights.ω
     ω⃗ = weights.ω⃗
     for a in weights.linindep_keys_scalar
@@ -146,7 +148,9 @@ Class of functionals that describe hard-core systems with fundamental measure th
 
 The excess free energy possesses the general form
 
-``\\beta F_\\mathrm{exc}[\\rho] = \\int \\mathrm{d}\\vec{r} \\Phi(\\{n_\\alpha(\\vec{r})\\})``
+```math
+\\beta F_\\mathrm{exc}[\\rho] = \\int \\mathrm{d}\\vec{r} \\Phi(\\{n_\\alpha(\\vec{r})\\})
+```
 
 with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_\\alpha * \\rho)(\\vec{r})`` that are obtained from convolutions of the density profile ``\\rho(\\vec{r})`` with appropriate weight functions ``\\{\\omega_\\alpha(\\vec{r})\\}``.
 The parameter `Kind` determines the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})``.
@@ -166,11 +170,11 @@ end
 
 function Fexc_func(functional::FMTFunctional)
     weights = functional.weights
-    conv = conv_func(functional.geom)
-    integrate = integrate_func(functional.geom)
+    conv = conv_func(geometry(functional))
+    integrate = integrate_func(geometry(functional))
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
-    Φ = zero(coordinates(functional.geom))
+    Φ = zero(coordinates(geometry(functional)))
     function Fexc(ρ::AbstractArray, T::Real=1)
         weighted_densities!(n, n⃗, weights, conv, ρ)
         Φ!(Φ, functional, n, n⃗)
@@ -178,17 +182,17 @@ function Fexc_func(functional::FMTFunctional)
     end
 end
 
-function c₁_func(functional::FMTFunctional)
+function c1_func(functional::FMTFunctional)
     weights = functional.weights
-    conv = conv_func(functional.geom)
+    conv = conv_func(geometry(functional))
     δn_δρ = weights.δn_δρ
     δn⃗_δρ = weights.δn⃗_δρ
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
     ∂Φ_∂n = deepcopy(n)
     ∂Φ_∂n⃗ = deepcopy(n⃗)
-    result = zero(coordinates(functional.geom))
-    function c₁(ρ::AbstractArray, T::Real=1)
+    result = zero(coordinates(geometry(functional)))
+    function c1(ρ::AbstractArray, T::Real=1)
         result .= 0
         weighted_densities!(n, n⃗, weights, conv, ρ)
         dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, n, n⃗)

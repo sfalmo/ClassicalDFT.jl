@@ -16,7 +16,7 @@ export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,
     LennardJonesMeanFieldFunctional,
-    Fexc_func, c₁_func, Ω_func
+    geometry, Fexc_func, c1_func, Ω_func
 export SleepCallback, PrintCallback, PlotCallback
 export PicardSolver, AndersonSolver, FixedPointAccelerationJLSolver,
     solve

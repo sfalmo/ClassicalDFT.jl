@@ -24,7 +24,7 @@ function (callback::PlotCallback)(args::CallbackArgs)
     if args.iteration % callback.every != 0
         return
     end
-    p = plot(args.functional.geom, args.ρ; callback.plot_kwargs...)
+    p = plot(geometry(args.functional), args.ρ; callback.plot_kwargs...)
     display(p)
 end
 

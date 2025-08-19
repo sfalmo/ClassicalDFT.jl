@@ -1,31 +1,39 @@
 """
-Abstract base class of geometries
+    AbstractGeometry{T<:Real}
+
+Abstract base type of geometries
 """
 abstract type AbstractGeometry{T<:Real} end
 
 """
-Abstract base class of functionals
+    AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}}
+
+Abstract base type of functionals
 """
 abstract type AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}} end
 
 """
-Abstract base class of solve methods
+    AbstractSolver{T<:Real,Geom<:AbstractGeometry{T}}
+
+Abstract base type of solve methods
 """
 abstract type AbstractSolver{T<:Real,Geom<:AbstractGeometry{T}} end
 
 """
-Abstract base class of callbacks
+    AbstractCallback
+
+Abstract base type of callbacks
 """
 abstract type AbstractCallback end
 
-struct CallbackArgs
-    functional::AbstractFunctional
-    ρ::AbstractArray
-    Vext::AbstractArray
-    T::Real
-    μ::Union{<:Real,Missing}
-    ρ̄::Union{<:Real,Missing}
-    ΔρEL::AbstractArray
-    ΔρELabsmax::Real
-    iteration::Integer
+struct CallbackArgs{F,A,T,I}
+    functional::F
+    ρ::A
+    Vext::A
+    T::T
+    μ::Union{T,Missing}
+    ρ̄::Union{T,Missing}
+    ΔρEL::A
+    ΔρELabsmax::T
+    iteration::I
 end
