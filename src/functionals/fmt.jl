@@ -286,8 +286,6 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
     ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗)
 end
 
-const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalGeometry{T}}
-
 const RosenfeldFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:Rosenfeld}
 
 """
@@ -311,14 +309,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n�
     ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBear}
+const WhiteBearFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:WhiteBear}
 
 """
-    WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
+    WhiteBearFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
 
 Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 f3(n3) = @. 2 * (n3 + (1 - n3)^2 * log(1 - n3)) / (3 * n3^2)
 df3_dn3(n3) = @. 2 * (n3 * (n3 - 2) - 2 * (1 - n3) * log(1 - n3)) / (3 * n3^3)
@@ -336,14 +334,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearFunctional, n, n�
     ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ f3(n[3]) .* ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearMkIIFunctional{T<:Real,Geom<:Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T}}} = FMTFunctional{T,Geom,:WhiteBearMkII}
+const WhiteBearMkIIFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:WhiteBearMkII}
 
 """
-    WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1)
+    WhiteBearMkIIFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
 
 Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearMkIIFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearMkIIFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
 
 ϕ2(n3, logresult) = @. (2 * n3 - n3^2 + 2 * (1 - n3) * logresult) / n3
 dϕ2_dn3(n3, logresult) = @. -(n3 * (2 + n3) + 2 * logresult) / n3^2

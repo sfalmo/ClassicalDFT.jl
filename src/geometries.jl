@@ -266,3 +266,5 @@ isboundary(geom::SphericalGeometry, r::Real) = false
 function ensure_padding!(geom::SphericalGeometry, pad::Real)
     nothing
 end
+
+const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalGeometry{T}}

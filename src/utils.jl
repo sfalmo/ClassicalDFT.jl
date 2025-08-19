@@ -132,40 +132,47 @@ function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, g⃗::AbstractVec
     getindex.(conv_spherical_shell(getindex.(f⃗, 1), g⃗, rs; kwargs...), 1)
 end
 
+ksradial(rs::AbstractVector{<:Real}) = rfftfreq(2 * length(rs), 1 / (rs[2] - rs[1]))[2:end]
+
 function fftradial(f::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     dr = rs[2] - rs[1]
-    rf = rs .* f
-    logicalrf = vcat(rf, -reverse(rf)[1:end-1])
-    ks = rfftfreq(length(logicalrf), 1 / dr)
-    result = -imag(rfft(logicalrf)) ./ ks
-    result[1] = 4π * sum(f .* rs .* rs)
-    result * dr
+    ks = ksradial(rs)
+    f̃ = FFTW.r2r(f .* rs, FFTW.RODFT10) .* dr ./ ks
+    eps_to_zero!(f̃)
 end
 
-ifftradial(f::AbstractVector{<:AbstractFloat}, ks::AbstractVector{<:Real}) = fftradial(f, ks)
+function ifftradial(f̃::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
+    ks = ksradial(rs)
+    dk = ks[2] - ks[1]
+    f = FFTW.r2r(f̃ .* ks, FFTW.RODFT01) .* dk ./ rs
+    eps_to_zero!(f)
+end
 
 function fftradial(f⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
-    dr = rs[2] - rs[1]
     f = getindex.(f⃗, 1)
-    rf = rs .* f
-    logicalf = vcat(f, reverse(f)[1:end-1])
-    logicalrf = vcat(rf, reverse(rf)[1:end-1])
-    ks = rfftfreq(length(logicalf), 1 / dr)
-    sinpart = -imag(rfft(logicalf)) ./ (ks .* ks)
-    cospart = real(rfft(logicalrf)) ./ ks
-    result = cospart - sinpart
-    result[1] = 0
-    eltype(f⃗)[[e] for e in result]
+    dr = rs[2] - rs[1]
+    ks = ksradial(rs)
+    sinpart = FFTW.r2r(f, FFTW.RODFT10) ./ ks
+    cospart = FFTW.r2r(f .* rs, FFTW.REDFT10)
+    f̃ = (sinpart .- cospart) .* dr ./ ks
+    eps_to_zero!(f̃)
+    eltype(f⃗)[[e] for e in f̃]
 end
 
-ifftradial(f⃗::AbstractVector{<:SVector}, ks::AbstractVector{<:Real}) = -fftradial(f⃗, ks)
+function ifftradial(f̃⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
+    f̃ = getindex.(f̃⃗, 1)
+    ks = ksradial(rs)
+    dk = ks[2] - ks[1]
+    sinpart = FFTW.r2r(f̃, FFTW.RODFT01) ./ rs
+    cospart = FFTW.r2r(f̃ .* ks, FFTW.REDFT01)
+    f = (sinpart .- cospart) .* dk ./ rs
+    eps_to_zero!(f)
+    eltype(f̃⃗)[[e] for e in f]
+end
 
 function conv_spherical(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
-    dr = rs[2] - rs[1]
-    ks = rfftfreq(2 * (length(f) - 1), 1 / dr)
     f̃g̃ = fftradial(f, rs) .* fftradial(g, rs)
-    result = ifftradial(f̃g̃, ks)
-    eps_to_zero!(result)
+    ifftradial(f̃g̃, rs)
 end
 
 function conv_spherical(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real})
