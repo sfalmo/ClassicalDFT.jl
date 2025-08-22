@@ -1,5 +1,112 @@
+using FFTW
 using LinearAlgebra
 using StaticArrays
+
+function fill_lindep!(s, v⃗, R)
+    s[0] .= s[2] ./ (4π * R^2)
+    s[1] .= s[2] ./ (4π * R)
+    v⃗[1] .= v⃗[2] ./ (4π * R)
+    s, v⃗
+end
+
+function get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5; _...)
+    ω̄ = Dict{Int,Vector{eltype(zs)}}()
+    ω̄⃗ = Dict{Int,Vector{SVector{1,eltype(zs)}}}()
+    ω̄_funcs = Dict(
+        2 => z -> 2π * R * heaviside(R - z),
+        3 => z -> π * (R^2 - z^2) * heaviside(R - z)
+    )
+    ω̄⃗_funcs = Dict(
+        2 => z -> [2π * z * heaviside(R - z)]
+    )
+    for a in keys(ω̄_funcs)
+        ω̄[a] = ω̄_funcs[a].(zs)
+        ω̄[a][2:end] += reverse(ω̄[a])[1:end-1]
+    end
+    for a in keys(ω̄⃗_funcs)
+        ω̄⃗[a] = ω̄⃗_funcs[a].(zs)
+        ω̄⃗[a][2:end] -= reverse(ω̄⃗[a])[1:end-1]
+    end
+    ω̄[0] = deepcopy(ω̄[2])
+    ω̄[1] = deepcopy(ω̄[2])
+    ω̄⃗[1] = deepcopy(ω̄⃗[2])
+    fill_lindep!(ω̄, ω̄⃗, R)
+    return ω̄, ω̄⃗
+end
+
+function get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p_lanczos::Real=1.0, _...)
+    ω̃ = Dict{Int,Vector{eltype(rs)}}()
+    ω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    ks = ks_spherical(rs)
+    lanczos = sinc.(ks ./ ks[end]) .^ p_lanczos
+    ω̃[2] = 4π * R^2 * sinc.(2 * ks * R) .* lanczos
+    ω̃[3] = -4 * R^2 * cosc.(2 * ks * R) ./ ks .* lanczos
+    ω̃[3][1] = 4π * R^3 / 3
+    ω̃⃗[2] = reinterpret(eltype(valtype(ω̃⃗)), ks .* ω̃[3])
+    ω̃[0] = deepcopy(ω̃[2])
+    ω̃[1] = deepcopy(ω̃[2])
+    ω̃⃗[1] = deepcopy(ω̃⃗[2])
+    fill_lindep!(ω̃, ω̃⃗, R)
+    return ω̃, ω̃⃗
+end
+
+"""
+    get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.5)
+
+Construct the scalar and vectorial weight functions for the given (radial or planar) uniaxial grid `coords`.
+`option` can be:
+  - `:projected`: return the projected weight functions `ω̄, ω̄⃗`.
+  - `:Fourier_from_projected`: return the weight functions `ω̃, iω̃⃗` in Fourier space constructed from `ω̄, ω̄⃗` using the projection-slice theorem.
+  - `:Fourier`: return the weight functions `ω̃, iω̃⃗` evaluated in Fourier space.
+  - `:radial_from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
+  - `:radial`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated in Fourier space.
+"""
+function get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.5; kwargs...)
+    rs = copy(coords)
+    zs = rs .- rs[1]
+    dz = zs[2] - zs[1]
+    isinteger(R / dz) || @warn "non-optimal grid spacing dz=$dz for R=$R"
+    if option != :projected
+        zs = vcat(zs, zs .+ zs[end] .+ dz)
+    end
+    if option ∈ [:projected, :Fourier_from_projected, :radial_from_projected]
+        ω̄, ω̄⃗ = get_weight_functions_projected(zs, R; kwargs...)
+        if option == :projected
+            return ω̄, ω̄⃗
+        end
+    end
+    if option ∈ [:Fourier_from_projected, :radial_from_projected]
+        ω̃ = Dict{Int,Vector{eltype(rs)}}()
+        iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+        for a in keys(ω̄)
+            ω̃[a] = real(rfft(ω̄[a])) * dz
+        end
+        for a in keys(ω̄⃗)
+            iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(zs), ω̄⃗[a])))) * dz
+        end
+        if option == :Fourier_from_projected
+            return ω̃, iω̃⃗
+        end
+    end
+    if option ∈ [:Fourier, :radial]
+        ω̃, iω̃⃗ = get_weight_functions_Fourier(rs, R; kwargs...)
+        if option == :Fourier
+            return ω̃, iω̃⃗
+        end
+    end
+    if option ∈ [:radial, :radial_from_projected]
+        ω = Dict{Int,Vector{eltype(rs)}}()
+        ω⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+        for a in keys(ω̃)
+            ω[a] = ifft_spherical(ω̃[a], rs)
+        end
+        for a in keys(iω̃⃗)
+            ω⃗[a] = ifft_spherical(iω̃⃗[a], rs)
+        end
+        return ω, ω⃗
+    end
+    throw(ArgumentError("unknown option $option"))
+end
 
 """
 Class of FMT weights for use in [`FMTFunctional`](@ref)s.
@@ -23,10 +130,11 @@ function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
     xs = geom.xs .- geom.xs[1] # correct possible offset
     dx = geom.dx
     # The Dirac distribution in ω[2] is scary, so be on the safe side
-    isinteger(R / dx) || throw(ArgumentError("dx must comply with R"))
+    isinteger(R / dx) || throw(ArgumentError("R must be divisible by dx"))
     ω = Dict{Int,Vector{floattype(geom)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
-    # We keep the index conventions of usual FMT functionals, hence ω[3] is the "volume" weight and ω[2] is the "area" weight
+    # We adapt to the index conventions of usual FMT functionals and use ω[3] as the "volume" weight and ω[0] as the "surface" weight
+    # This allows reusing the definition of Φ1(n, n⃗) = -n[0] * log(1 - n[3])
     ω_funcs = Dict(
         0 => x -> 0.5 * dirac(R - x, dx),
         3 => x -> heaviside(R - x)
@@ -42,115 +150,32 @@ function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
     FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::PlanarGeometry; σ::Real=1)
-    σ = floattype(geom)(σ)
-    R = σ / 2
-    zs = geom.zs .- geom.zs[1] # correct possible offset
-    dz = geom.dz
-    isinteger(R / dz) || @warn "non-optimal grid spacing dz=$dz for R=$R"
-    ω = Dict{Int,Vector{floattype(geom)}}()
-    ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
-    ω_funcs = Dict(
-        2 => z -> 2π * R * heaviside(R - z),
-        3 => z -> π * (R^2 - z^2) * heaviside(R - z)
-    )
-    ω⃗_funcs = Dict(
-        2 => z -> [2π * z * heaviside(R - z)]
-    )
-    for a in keys(ω_funcs)
-        ω[a] = ω_funcs[a].(zs)
-        ω[a][2:end] += reverse(ω[a])[1:end-1]
-    end
-    for a in keys(ω⃗_funcs)
-        ω⃗[a] = ω⃗_funcs[a].(zs)
-        ω⃗[a][2:end] -= reverse(ω⃗[a])[1:end-1]
-    end
+function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
+    ω, ω⃗ = get_weight_functions(:projected, geom.zs, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
-    ω[0] = deepcopy(ω[2])
-    ω[1] = deepcopy(ω[2])
-    ω⃗[1] = deepcopy(ω⃗[2])
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
-    fill_lindep!(ω, ω⃗, weights)
-    fill_lindep!(δn_δρ, δn⃗_δρ, weights)
-    weights
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::SphericalShellGeometry; σ::Real=1)
-    σ = floattype(geom)(σ)
-    R = σ / 2
-    rs = geom.rs .- geom.rs[1] # correct possible offset
-    dr = geom.dr
-    isinteger(R / dr) || @warn "non-optimal grid spacing dr=$dr for R=$R"
-    ω = Dict{Int,Vector{floattype(geom)}}()
-    ω⃗ = Dict{Int,Vector{SVector{2,floattype(geom)}}}()
-    ω_funcs = Dict(
-        2 => r -> 2π * R * heaviside(R - r),
-        3 => r -> π * (R^2 - r^2) * heaviside(R - r)
-    )
-    # Integrating out radially symmetric vectorial functions of the form f(r)êᵣ results in two terms which can be used in regular convolutions.
-    # This is implemented here via an SVector{2}. The convolution function of SphericalShellGeometry knows how to deal with the two components.
-    ω⃗_funcs = Dict(
-        2 => r -> [-2π * r * heaviside(R - r), ω_funcs[3](r)]
-    )
-    for a in keys(ω_funcs)
-        ω[a] = ω_funcs[a].(rs)
-        ω[a][2:end] += reverse(ω[a])[1:end-1]
-    end
-    for a in keys(ω⃗_funcs)
-        ω⃗[a] = ω⃗_funcs[a].(rs)
-        ω⃗[a][2:end] += map(x -> [-x[1], x[2]], reverse(ω⃗[a])[1:end-1])
-    end
+function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
+    ω, ω⃗ = get_weight_functions(:projected, geom.rs, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
-    ω[0] = deepcopy(ω[2])
-    ω[1] = deepcopy(ω[2])
-    ω⃗[1] = deepcopy(ω⃗[2])
     δn_δρ = deepcopy(ω)
-    # Take care of the sign flips of the vectorial components (see above)
-    δn⃗_δρ = typeof(ω⃗)(a => map(x -> [-x[1], x[2]], v) for (a, v) in ω⃗)
-    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
-    fill_lindep!(ω, ω⃗, weights)
-    fill_lindep!(δn_δρ, δn⃗_δρ, weights)
-    weights
+    δn⃗_δρ = deepcopy(ω⃗)
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::SphericalGeometry; σ::Real=1)
-    σ = floattype(geom)(σ)
-    R = σ / 2
-    rs = geom.rs .- geom.rs[1] # correct possible offset
-    dr = geom.dr
-    isinteger(R / dr) || @warn "non-optimal grid spacing dr=$dr for R=$R"
-    ω = Dict{Int,Vector{floattype(geom)}}()
-    ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
-    ω_funcs = Dict(
-        2 => r -> dirac(R - r, dr),
-        3 => r -> heaviside(R - r)
-    )
-    ω⃗_funcs = Dict(
-        2 => r -> [ω_funcs[3](r)]
-    )
-    for a in keys(ω_funcs)
-        ω[a] = ω_funcs[a].(rs)
-        ω[a][2:end] += reverse(ω[a])[1:end-1]
-    end
-    for a in keys(ω⃗_funcs)
-        ω⃗[a] = ω⃗_funcs[a].(rs)
-        ω⃗[a][2:end] -= reverse(ω⃗[a])[1:end-1]
-    end
+function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:radial, kwargs...)
+    weight_construction ∈ [:radial, :radial_from_projected] || throw(ArgumentError("weight_construction must be ∈ [:radial, :radial_from_projected]"))
+    ω, ω⃗ = get_weight_functions(weight_construction, geom.rs, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
-    ω[0] = deepcopy(ω[2])
-    ω[1] = deepcopy(ω[2])
-    ω⃗[1] = deepcopy(ω⃗[2])
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    weights = FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
-    fill_lindep!(ω, ω⃗, weights)
-    fill_lindep!(δn_δρ, δn⃗_δρ, weights)
-    weights
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 geometry(weights::FMTWeights) = weights.geom
@@ -171,13 +196,7 @@ end
 # Make exception for Percus weights in 1D
 fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:OneDimensionalGeometry}) = s, v⃗
 
-function fill_lindep!(s, v⃗, weights::FMTWeights)
-    R = weights.σ / 2
-    s[0] .= s[2] ./ (4π * R^2)
-    s[1] .= s[2] ./ (4π * R)
-    v⃗[1] .= v⃗[2] ./ (4π * R)
-    s, v⃗
-end
+fill_lindep!(s, v⃗, weights::FMTWeights) = fill_lindep!(s, v⃗, weights.σ / 2)
 
 """
 Class of functionals that describe hard-core systems with fundamental measure theory (FMT).

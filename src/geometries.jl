@@ -174,25 +174,24 @@ function ensure_padding!(geom::PlanarGeometry, pad::Real)
 end
 
 """
-    SphericalShellGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
+    SphericalShellGeometry(Rsolute::Real, R::Real, dr::Real; boundary=:walls)
 
-Construct a spherical three-dimensional coordinate system around a solute in a shell between `Rsolute` and `R+Rsolute` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
-All quantities are assumed to depend only on the radial coordinate ``r`` and to be integrated out over the solid angle ``\\Omega``.
+Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `Rsolute` and outer radius `Rsolute+R` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
+All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalShellGeometry{T} <: AbstractGeometry{T}
-    R::T
     Rsolute::T
+    R::T
     rs::Vector{T}
     dr::T
     boundary::Symbol
-    function SphericalShellGeometry(R::Real, dr::Real, Rsolute::Real=1; boundary=:walls)
-        R, dr, Rsolute = promote(R, dr, Rsolute)
-        Rsolute >= 1 || throw(ArgumentError("Rsolute must be ≥ 1"))
+    function SphericalShellGeometry(Rsolute::Real, R::Real, dr::Real; boundary=:walls)
+        Rsolute, R, dr = promote(Rsolute, R, dr)
         boundaries = [:walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R).(Rsolute+dr/2:dr:R+Rsolute)
+        rs = typeof(R).(Rsolute+dr/2:dr:Rsolute+R)
         isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
-        new{typeof(R)}(R, Rsolute, rs, dr, boundary)
+        new{typeof(R)}(Rsolute, R, rs, dr, boundary)
     end
 end
 
@@ -221,13 +220,13 @@ function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
     end
     dr = geom.dr
     empty!(geom.rs)
-    append!(geom.rs, -pad+geom.Rsolute+dr/2:dr:geom.R+geom.Rsolute+pad)
+    append!(geom.rs, -pad+geom.Rsolute+dr/2:dr:geom.Rsolute+geom.R+pad)
 end
 
 """
     SphericalGeometry(R::Real, dr::Real; boundary=:reflective)
 
-Construct a spherical three-dimensional coordinate system from the origin to `R` with discretization `dr` and boundary conditions `boundary` (one of `:reflective`).
+Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:reflective`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalGeometry{T} <: AbstractGeometry{T}

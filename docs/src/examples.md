@@ -51,10 +51,10 @@ The same setup can be used in [`SphericalShellGeometry`](@ref) to describe the b
 using Plots
 using ClassicalDFT
 
+Rsolute = 2
 R = 10
 dr = 0.01
-Rsolute = 2
-geom = SphericalShellGeometry(R, dr, Rsolute)
+geom = SphericalShellGeometry(Rsolute, R, dr)
 functional = RosenfeldFunctional(geom)
 Vext(r) = 0
 T, μ = 1.0, 3.0
