@@ -112,7 +112,7 @@ end
 
 function conv_func(geom::OneDimensionalGeometry; fft=true)
     xs = copy(geom.xs)
-    convplan = fft ? plan_conv1d_fft(xs) : nothing
+    convplan = fft ? Convplan(xs) : nothing
     (f, g) -> conv1d(f, g, geom.dx; fft, convplan)
 end
 
@@ -158,7 +158,7 @@ end
 
 function conv_func(geom::PlanarGeometry; fft=true)
     zs = copy(geom.zs)
-    convplan = fft ? plan_conv1d_fft(zs) : nothing
+    convplan = fft ? Convplan(zs) : nothing
     (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
 end
 
@@ -207,7 +207,7 @@ end
 
 function conv_func(geom::SphericalShellGeometry; fft=true)
     rs = copy(geom.rs)
-    convplan = fft ? plan_conv1d_fft(rs) : nothing
+    convplan = fft ? Convplan(rs) : nothing
     (f, g) -> conv_spherical_shell(f, g, rs; fft, convplan)
 end
 

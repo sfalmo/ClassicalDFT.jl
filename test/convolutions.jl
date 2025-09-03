@@ -3,6 +3,24 @@ using Test
 using StaticArrays
 
 @testset "Convolutions" begin
+    @testset "1D" begin
+        using ClassicalDFT: conv1d_direct, conv1d_fft
+
+        dz = 0.01
+        L = 10
+        zs = dz/2:dz:L
+        R1 = 1.0
+        f = zero(zs)
+        f[zs.<R1] .= 1.0
+        f[zs.≈R1] .= 0.5
+        R2 = 0.7
+        g = zero(zs)
+        g[zs.<R2] .= 1.0
+        g[zs.≈R2] .= 0.5
+
+        @test all(conv1d_direct(f, g, dz) .≈ conv1d_fft(f, g, dz))
+    end
+
     @testset "spherical" begin
         R = 10
         dr = 0.01
