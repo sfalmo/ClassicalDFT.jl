@@ -1,0 +1,197 @@
+using FFTW
+using LinearAlgebra
+using StaticArrays
+
+"""
+    conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1)
+
+Evaluate a one-dimensional convolution via explicit integration in real space.
+
+`f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+"""
+function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; _...)
+    gshift = copy(g)
+    result = zero(f)
+    for i in 1:length(f)
+        circshift!(gshift, 1)
+        result[i] = mapreduce(*, +, f, gshift)
+    end
+    dx .* result
+end
+
+struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,Vc<:Vector{<:Complex},Vr<:Vector{<:AbstractFloat}}
+    rfftP::P1
+    irfftP::P2
+    f̃::Vc
+    g̃::Vc
+    result::Vr
+end
+
+"""
+    plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
+
+Plan a one-dimensional FFT convolution, i.e. plan `rfft` and `irfft` and preallocate buffers.
+
+See also [`conv1d_fft`](@ref).
+"""
+function plan_conv1d_fft(f::AbstractVector{<:AbstractFloat})
+    rfftP = plan_rfft(f)
+    f̃ = Vector{complex(eltype(f))}(undef, length(f) ÷ 2 + 1)
+    irfftP = plan_irfft(f̃, length(f))
+    result = similar(f)
+    Convplan(rfftP, irfftP, similar(f̃), similar(f̃), result)
+end
+
+"""
+    conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=plan_conv1d_fft(f))
+
+Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
+
+`f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
+For performance, a `convplan` can be provided.
+
+See also [`plan_conv1d_fft`](@ref).
+"""
+function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=plan_conv1d_fft(f))
+    # Use in-place functions throughout to avoid allocations
+    mul!(convplan.f̃, convplan.rfftP, f)
+    mul!(convplan.g̃, convplan.rfftP, g)
+    convplan.f̃ .*= convplan.g̃
+    mul!(convplan.result, convplan.irfftP, convplan.f̃)
+    convplan.result .*= dx
+    # Setting values close to the floating point threshold to zero helps numerical stability
+    eps_to_zero!(convplan.result)
+end
+
+"""
+    conv1d(f::AbstractVector, g::AbstractVector, dx::Real=1; fft::Bool=true, kwargs...)
+
+Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `fft`).
+
+Elements of `f` and `g` can be scalar or `SVector`s.
+`kwargs` are forwarded to the low-level convolution methods.
+
+See also [`conv1d_direct`](@ref), [`conv1d_fft`](@ref).
+"""
+function conv1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; fft::Bool=true, kwargs...)
+    fft ? conv1d_fft(f, g, dx; kwargs...) : conv1d_direct(f, g, dx; kwargs...)
+end
+
+function conv1d(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+    # The "vectorial" quantities only have one element, so they can be reinterpreted as vectors of scalars
+    reinterpret(Vec, conv1d(f, reinterpret(T, g⃗), dx; kwargs...))
+end
+
+conv1d(f⃗::AbstractVector{<:SVector{1}}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
+
+function conv1d(f⃗::AbstractVector{Vec}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+    conv1d(reinterpret(T, f⃗), reinterpret(T, g⃗), dx; kwargs...)
+end
+
+"""
+    conv_spherical_shell(f::AbstractVector, Pg::AbstractVector, rs::AbstractVector; kwargs...)
+
+Evaluate the convolution of `f`, a spherically symmetric function given on a radial grid `rs`, with `Pg`, a spherically symmetric function integrated out over two of the three Cartesian axes (i.e. projected onto one axis).
+The projection-slice theorem is used, which allows reformulating the convolution theorem in terms of conventional (one-dimensional) Fourier transforms.
+An advantage of this method over [`conv_spherical`](@ref) is that `rs` does not need to start at the origin.
+
+Elements of `f` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f_r(r) \\hat{e}_r``).
+Similarly, for `Pg`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``\\bar{\\vec{g}} = g_z(r) \\hat{e}_z``).
+
+`kwargs` are forwarded to the one-dimensional convolution method.
+
+See also [`SphericalShellGeometry`](@ref), [`conv1d`](@ref), [`conv_spherical`](@ref).
+"""
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, Pg::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
+    dr = rs[2] - rs[1]
+    result = rs .* f
+    conv1d(result, Pg, dr; kwargs...) ./ rs
+end
+
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, Pg⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+    result = [similar(Pg⃗[1]) for _ in Pg⃗]
+    dr = rs[2] - rs[1]
+    rf = rs .* f
+    setindex!.(result, (conv1d(rf, getindex.(Pg⃗, 1), dr; kwargs...) + conv1d(rf, getindex.(Pg⃗, 2), dr; kwargs...) ./ rs) ./ rs, 1)
+    setindex!.(result, 0, 2)
+    result
+end
+
+function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, Pg⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+    getindex.(conv_spherical_shell(getindex.(f⃗, 1), Pg⃗, rs; kwargs...), 1)
+end
+
+"""
+    ks_spherical(rs::AbstractVector{<:Real})
+
+Return the radial grid `ks = 0:π/R:π/dr` in Fourier space that corresponds to the radial real-space grid `rs = dr/2:dr:R`, where `dr` is the discretization interval and `R` is the outer radius.
+"""
+ks_spherical(rs::AbstractVector{<:Real}) = rfftfreq(2*length(rs), 1 / (rs[2] - rs[1]))
+
+"""
+    fft_spherical(f::AbstractVector, rs::AbstractVector)
+
+Evaluate the Fourier transform of the spherically symmetric function `f` given on the radial grid `rs` starting at the origin at half-bin intervals (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
+The result is given on the radial grid `ks = 0:π/R:π/dr` in Fourier space.
+The transform is also known as: spherical Bessel transform, Fourier-Bessel transform, Hankel transform of order 1/2
+
+Elements of `f` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f_r(r) \\hat{e}_r``).
+"""
+function fft_spherical(f::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
+    ks = ks_spherical(rs)
+    dr = rs[2] - rs[1]
+    f̃ = FFTW.r2r(f .* rs, FFTW.RODFT10) ./ ks[2:end] .* dr
+    f̃ = vcat([0.0], f̃)
+    f̃
+end
+
+"""
+    ifft_spherical(f::AbstractVector, rs::AbstractVector)
+
+Compute the inverse transform of [`fft_spherical`](@ref).
+"""
+function ifft_spherical(f̃::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
+    ks = ks_spherical(rs)
+    dk = ks[2] - ks[1]
+    f = FFTW.r2r(f̃[2:end] .* ks[2:end], FFTW.RODFT01) ./ rs .* dk
+    f
+end
+
+function fft_spherical(f⃗::AbstractVector{Vec}, rs::AbstractVector{<:Real}) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+    f = reinterpret(T, f⃗)
+    ks = ks_spherical(rs)
+    dr = rs[2] - rs[1]
+    f̃ = zero(ks)
+    f̃[1:end-1] .-= FFTW.r2r(f .* rs, FFTW.REDFT10) ./ ks[1:end-1] .* dr
+    f̃[1] = 0.0
+    f̃[2:end] .+= FFTW.r2r(f, FFTW.RODFT10) ./ ks[2:end] .^ 2 .* dr ./ (2π)
+    reinterpret(Vec, f̃)
+end
+
+function ifft_spherical(if̃⃗::AbstractVector{Vec}, rs::AbstractVector{<:Real}) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+    if̃ = reinterpret(T, if̃⃗)
+    ks = ks_spherical(rs)
+    dk = ks[2] - ks[1]
+    f = zero(rs)
+    f .-= FFTW.r2r(if̃[1:end-1] .* ks[1:end-1], FFTW.REDFT01) ./ rs .* dk
+    f .+= FFTW.r2r(if̃[2:end], FFTW.RODFT01) ./ rs .^ 2 .* dk ./ (2π)
+    reinterpret(Vec, f)
+end
+
+"""
+    conv_spherical(f::AbstractVector, g::AbstractVector, rs::AbstractVector; kwargs...)
+
+Evaluate the convolution of spherically symmetric functions `f` and `g` that are given on the radial grid `rs` at half-bin sample points starting at the origin (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
+The convolution theorem is used, whereby a radial Fourier transform is employed for obtaining ``k``-space representations of the functions `f` and `g`.
+
+Elements of both `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
+
+See also [`SphericalGeometry`](@ref), [`conv1d`](@ref), [`conv_spherical_shell`](@ref), [`fft_spherical`](@ref).
+"""
+function conv_spherical(f::AbstractVector, g::AbstractVector, rs::AbstractVector{<:Real})
+    ifft_spherical(fft_spherical(f, rs) .* fft_spherical(g, rs), rs)
+end
+
+function conv_spherical(f⃗::AbstractVector{<:SVector{1}}, g⃗::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real})
+    ifft_spherical(fft_spherical(f⃗, rs) .⋅ fft_spherical(g⃗, rs), rs)
+end

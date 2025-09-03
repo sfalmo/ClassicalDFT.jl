@@ -2,6 +2,7 @@ module ClassicalDFT
 
 include("types.jl")
 include("utils.jl")
+include("convolutions.jl")
 include("geometries.jl")
 include("functionals.jl")
 include("functionals/fmt.jl")
@@ -11,7 +12,7 @@ include("solvers.jl")
 
 export OneDimensionalGeometry,
     PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
-    total_dims, coordinates
+    total_dims, coordinates, integrate_func, conv_func
 export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,

@@ -1,0 +1,56 @@
+using ClassicalDFT
+using Test
+using StaticArrays
+
+@testset "Convolutions" begin
+    @testset "spherical" begin
+        R = 10
+        dr = 0.01
+        geom = SphericalGeometry(R, dr)
+        rs = coordinates(geom)
+
+        R1 = 1.0
+        f = zero(rs)
+        f[rs.<R1] .= 1.0
+        f[rs.≈R1] .= 0.5
+        f⃗ = reinterpret(SVector{1,eltype(f)}, copy(f))
+
+        R2 = 0.7
+        g = zero(rs)
+        g[rs.<R2] .= 1.0
+        g[rs.≈R2] .= 0.5
+
+        @testset "forward-backward transform" begin
+            using ClassicalDFT: fft_spherical, ifft_spherical
+
+            result = ifft_spherical(fft_spherical(f, rs), rs)
+            @test maximum(abs, result .- f) < 1e-14
+
+            result = ifft_spherical(fft_spherical(f⃗, rs), rs)
+            diff = reinterpret(eltype(f), result .- f⃗)
+            @test maximum(abs, diff[rs.<0.1]) < 1e-2
+            @test maximum(abs, diff[rs.>0.1 .&& rs.<1.0]) < 1e-5
+            @test maximum(abs, diff[rs.>1.0]) < 1e-7
+        end
+
+        @testset "sphere intersection" begin
+            function sphere_intersection(d; R1=1.0, R2=1.0)
+                if R1 < R2
+                    error("R1 must be larger than R2")
+                end
+                if d <= R1 - R2
+                    return 4π / 3 * R2^3
+                end
+                if d >= R1 + R2
+                    return 0
+                end
+                (π * (R1 + R2 - d)^2 * (d^2 + 2 * d * R2 - 3 * R2^2 + 2 * d * R1 + 6 * R2 * R1 - 3 * R1^2)) / (12 * d)
+            end
+
+            reference = sphere_intersection.(rs; R1, R2)
+            result = conv_func(geom)(f, g)
+            diff = reference .- result
+            @test maximum(abs, diff) < 1e-4
+        end
+    end
+end

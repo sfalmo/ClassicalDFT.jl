@@ -63,11 +63,11 @@ Construct the scalar and vectorial weight functions for the given (radial or pla
 """
 function get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.5; kwargs...)
     rs = copy(coords)
+    dr = 2 * rs[rs.>0][1]
     zs = rs .- rs[1]
-    dz = zs[2] - zs[1]
-    isinteger(R / dz) || @warn "non-optimal grid spacing dz=$dz for R=$R"
+    isinteger(R / dr) || @warn "non-optimal grid spacing $dr for R=$R"
     if option != :projected
-        zs = vcat(zs, zs .+ zs[end] .+ dz)
+        zs = vcat(zs, zs .+ zs[end] .+ dr)
     end
     if option ∈ [:projected, :Fourier_from_projected, :radial_from_projected]
         ω̄, ω̄⃗ = get_weight_functions_projected(zs, R; kwargs...)
@@ -79,10 +79,10 @@ function get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.
         ω̃ = Dict{Int,Vector{eltype(rs)}}()
         iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
         for a in keys(ω̄)
-            ω̃[a] = real(rfft(ω̄[a])) * dz
+            ω̃[a] = real(rfft(ω̄[a])) * dr
         end
         for a in keys(ω̄⃗)
-            iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(zs), ω̄⃗[a])))) * dz
+            iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(zs), ω̄⃗[a])))) * dr
         end
         if option == :Fourier_from_projected
             return ω̃, iω̃⃗
