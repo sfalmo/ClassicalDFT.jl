@@ -36,18 +36,18 @@ end
 
 function get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p_lanczos::Real=1.0, _...)
     ω̃ = Dict{Int,Vector{eltype(rs)}}()
-    ω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
     ks = ks_spherical(rs)
     lanczos = sinc.(ks ./ ks[end]) .^ p_lanczos
     ω̃[2] = 4π * R^2 * sinc.(2 * ks * R) .* lanczos
     ω̃[3] = -2/π * R^2 * cosc.(2 * ks * R) ./ ks .* lanczos
     ω̃[3][1] = 4π * R^3 / 3
-    ω̃⃗[2] = reinterpret(eltype(valtype(ω̃⃗)), ks .* ω̃[3])
+    iω̃⃗[2] = reinterpret(eltype(valtype(iω̃⃗)), ks .* ω̃[3])
     ω̃[0] = deepcopy(ω̃[2])
     ω̃[1] = deepcopy(ω̃[2])
-    ω̃⃗[1] = deepcopy(ω̃⃗[2])
-    fill_lindep!(ω̃, ω̃⃗, R)
-    return ω̃, ω̃⃗
+    iω̃⃗[1] = deepcopy(iω̃⃗[2])
+    fill_lindep!(ω̃, iω̃⃗, R)
+    return ω̃, iω̃⃗
 end
 
 """

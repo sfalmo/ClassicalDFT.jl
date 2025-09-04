@@ -101,23 +101,38 @@ Similarly, for `Pg`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``\
 
 See also [`SphericalShellGeometry`](@ref), [`conv1d`](@ref), [`conv_spherical`](@ref).
 """
-function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, Pg::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    conv1d(rs .* f, Pg, dr; kwargs...) ./ rs
+    conv1d(rs .* f, ḡ, dr; kwargs...) ./ rs
 end
 
-function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, Pg⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
-    nothing
+function _conv_spherical_shell_vectorial_contribution(ḡ⃗::AbstractVector{<:SVector}, dr::Real)
+    # calculates $\int_z^\infty dz' \bar{g}(z')$, whereby $\bar{g}(z) = P(\vec{g})(z) \cdot \hat{e}_z$ is the projection of a spherically symmetric radial function $\vec{g}(r) = g(r) \hat{e}_r$
+    Pg⃗ = zero(ḡ⃗)
+    Pg⃗[2:end] .-= cumsum(ḡ⃗[1:end-1]) .* dr
+    # again for flipped direction to avoid half-bin artifacts
+    Pg⃗[2:end] .+= cumsum(reverse(ḡ⃗)[1:end-1]) .* dr
+    Pg⃗ ./= 2
+    Pg⃗ .-= [Pg⃗[end÷2]] # correct offset, the function should be zero in the middle
+    Pg⃗
 end
 
-function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, Pg⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
-    nothing
+function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+    dr = rs[2] - rs[1]
+    Pg⃗ = _conv_spherical_shell_vectorial_contribution(ḡ⃗, dr)
+    (conv1d(rs .* f, ḡ⃗, dr; kwargs...) .+ conv1d(rs .* f, Pg⃗, dr; kwargs...) ./ rs) ./ rs
+end
+
+function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+    dr = rs[2] - rs[1]
+    Pg⃗ = _conv_spherical_shell_vectorial_contribution(ḡ⃗, dr)
+    (conv1d(rs .* f⃗, ḡ⃗, dr; kwargs...) .- conv1d(f⃗, Pg⃗, dr; kwargs...)) ./ rs
 end
 
 """
     ks_spherical(rs::AbstractVector{<:Real})
 
-Return the radial grid `ks = 0:π/R:π/dr` in Fourier space that corresponds to the radial real-space grid `rs = dr/2:dr:R`, where `dr` is the discretization interval and `R` is the outer radius.
+Return the radial grid in Fourier space that corresponds to the radial real-space grid `rs = dr/2:dr:R`, where `dr` is the discretization interval and `R` is the outer radius.
 """
 ks_spherical(rs::AbstractVector{<:Real}) = rfftfreq(2*length(rs), 1 / (2 * rs[1]))
 
@@ -186,5 +201,5 @@ function conv_spherical(f::AbstractVector, g::AbstractVector, rs::AbstractVector
 end
 
 function conv_spherical(f⃗::AbstractVector{<:SVector{1}}, g⃗::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real})
-    ifft_spherical(fft_spherical(f⃗, rs) .⋅ fft_spherical(g⃗, rs), rs)
+    -ifft_spherical(fft_spherical(f⃗, rs) .⋅ fft_spherical(g⃗, rs), rs)
 end
