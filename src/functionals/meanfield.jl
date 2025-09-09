@@ -80,10 +80,10 @@ end
 
 function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
     if typeof(geom) <: SphericalShellGeometry
-        rcut <= 2 * geom.Rsolute || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * Rsolute"))
+        rcut <= 2 * geom.R_inner || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * R_inner"))
     end
     function ϕ_LJ_att_integratedout(r; σ, ϵ, rcut)
-        # ϕ_att(|r⃗|) of the truncated LJ fluid integrated out in planar geometry or in spherical geometry if rcut <= 2 * Rsolute
+        # ϕ_att(|r⃗|) of the truncated LJ fluid integrated out in planar geometry or in spherical geometry if rcut <= 2 * R_inner
         r /= σ
         rcut /= σ
         rmin = 2^(1 / 6)

@@ -88,14 +88,14 @@ function conv1d(f⃗::AbstractVector{Vec}, g⃗::AbstractVector{Vec}, dx::Real=1
 end
 
 """
-    conv_spherical_shell(f::AbstractVector, Pg::AbstractVector, rs::AbstractVector; kwargs...)
+    conv_spherical_shell(f::AbstractVector, ḡ::AbstractVector, rs::AbstractVector; kwargs...)
 
-Evaluate the convolution of `f`, a spherically symmetric function given on a radial grid `rs`, with `Pg`, a spherically symmetric function integrated out over two of the three Cartesian axes (i.e. projected onto one axis).
-The projection-slice theorem is used, which allows reformulating the convolution theorem in terms of conventional (one-dimensional) Fourier transforms.
+Evaluate the convolution of `f`, a spherically symmetric function given on a radial grid `rs`, with `ḡ`, a spherically symmetric function integrated out over two of the three Cartesian axes (i.e. projected onto one axis).
+The projection-slice theorem is used, which allows a reformulation in terms of conventional (one-dimensional) convolutions.
 An advantage of this method over [`conv_spherical`](@ref) is that `rs` does not need to start at the origin.
 
 Elements of `f` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f(r) \\hat{e}_r``).
-Similarly, for `Pg`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``\\bar{\\vec{g}}(z) = \\bar{g}(z) \\hat{e}_z``).
+Similarly, for `ḡ`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``\\bar{\\vec{g}}(z) = \\bar{g}(z) \\hat{e}_z``).
 
 `kwargs` are forwarded to the one-dimensional convolution method.
 
@@ -106,8 +106,9 @@ function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ::AbstractV
     conv1d(rs .* f, ḡ, dr; kwargs...) ./ rs
 end
 
-function _conv_spherical_shell_vectorial_contribution(ḡ⃗::AbstractVector{<:SVector}, dr::Real)
+function _conv_spherical_shell_vectorial_part(ḡ⃗::AbstractVector{<:SVector}, dr::Real)
     # calculates $\int_z^\infty dz' \bar{g}(z')$, whereby $\bar{g}(z) = P(\vec{g})(z) \cdot \hat{e}_z$ is the projection of a spherically symmetric radial function $\vec{g}(r) = g(r) \hat{e}_r$
+    # this is required in the convolution with vectorial functions
     Pg⃗ = zero(ḡ⃗)
     Pg⃗[2:end] .-= cumsum(ḡ⃗[1:end-1]) .* dr
     # again for flipped direction to avoid half-bin artifacts
@@ -119,13 +120,13 @@ end
 
 function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    Pg⃗ = _conv_spherical_shell_vectorial_contribution(ḡ⃗, dr)
+    Pg⃗ = _conv_spherical_shell_vectorial_part(ḡ⃗, dr)
     (conv1d(rs .* f, ḡ⃗, dr; kwargs...) .+ conv1d(rs .* f, Pg⃗, dr; kwargs...) ./ rs) ./ rs
 end
 
 function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    Pg⃗ = _conv_spherical_shell_vectorial_contribution(ḡ⃗, dr)
+    Pg⃗ = _conv_spherical_shell_vectorial_part(ḡ⃗, dr)
     (conv1d(rs .* f⃗, ḡ⃗, dr; kwargs...) .- conv1d(f⃗, Pg⃗, dr; kwargs...)) ./ rs
 end
 
@@ -190,7 +191,7 @@ end
     conv_spherical(f::AbstractVector, g::AbstractVector, rs::AbstractVector; kwargs...)
 
 Evaluate the convolution of spherically symmetric functions `f` and `g` that are given on the radial grid `rs` at half-bin sample points starting at the origin (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
-The convolution theorem is used, whereby a radial Fourier transform is employed for obtaining ``k``-space representations of the functions `f` and `g`.
+The convolution is evaluated in Fourier space using the convolution theorem.
 
 Elements of both `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
 

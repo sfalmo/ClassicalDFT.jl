@@ -71,4 +71,26 @@ using StaticArrays
             @test maximum(abs, diff) < 1e-4
         end
     end
+
+    @testset "spherical shell" begin
+        using LinearAlgebra
+        using ClassicalDFT: get_weight_functions, conv_spherical, conv_spherical_shell
+
+        dr = 0.01
+        R = 10
+        rs = dr/2:dr:R
+
+        f = zero(rs)
+        f[rs.<4.5] .= 1.0
+        f[rs.<1.3] .= 0.0
+
+        ω, ω⃗ = get_weight_functions(:radial_from_projected, rs)
+        ω̄, ω̄⃗ = get_weight_functions(:projected, rs)
+
+        @test maximum(abs, conv_spherical(f, ω[2], rs) .- conv_spherical_shell(f, ω̄[2], rs)) < 1e-13
+        # some numerical inaccuracies are expected for the vectorial cases, the following are heuristic bounds
+        @test maximum(norm, conv_spherical(f, ω⃗[2], rs) .- conv_spherical_shell(f, ω̄⃗[2], rs)) < 0.0002
+        f⃗ = reinterpret(SVector{1,eltype(f)}, f)
+        @test maximum(norm, conv_spherical(f⃗, ω⃗[2], rs) .- conv_spherical_shell(f⃗, ω̄⃗[2], rs)) < 0.0001
+    end
 end

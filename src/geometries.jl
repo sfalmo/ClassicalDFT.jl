@@ -36,13 +36,13 @@ Return the integration function of the geometry `geom`.
 integrate_func(geom::AbstractGeometry)
 
 """
-    conv_func(geom::AbstractGeometry; fft::Bool)
+    conv_func(geom::AbstractGeometry; kwargs...)
 
 Return the convolution function of the geometry `geom`.
 
-`fft` determines if convolutions are evaluated in Fourier space.
+Geometry-specific settings can be given in `kwargs`.
 """
-conv_func(geom::AbstractGeometry; fft::Bool)
+conv_func(geom::AbstractGeometry; kwargs...)
 
 """
     isboundary(geom::AbstractGeometry, x)
@@ -148,8 +148,6 @@ struct PlanarGeometry{T} <: AbstractGeometry{T}
     end
 end
 
-total_dims(geom::PlanarGeometry) = 3
-
 coordinates(geom::PlanarGeometry) = geom.zs
 
 function integrate_func(geom::PlanarGeometry)
@@ -174,35 +172,64 @@ function ensure_padding!(geom::PlanarGeometry, pad::Real)
 end
 
 """
-    SphericalShellGeometry(Rsolute::Real, R::Real, dr::Real; boundary=:walls)
+    SphericalGeometry(R::Real, dr::Real; boundary=:wall)
 
-Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `Rsolute` and outer radius `Rsolute+R` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
+Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:wall`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
-struct SphericalShellGeometry{T} <: AbstractGeometry{T}
-    Rsolute::T
+struct SphericalGeometry{T} <: AbstractGeometry{T}
     R::T
     rs::Vector{T}
     dr::T
     boundary::Symbol
-    function SphericalShellGeometry(Rsolute::Real, R::Real, dr::Real; boundary=:walls)
-        Rsolute, R, dr = promote(Rsolute, R, dr)
-        boundaries = [:walls]
+    function SphericalGeometry(R::Real, dr::Real, boundary=:wall)
+        R, dr = promote(R, dr)
+        boundaries = [:wall]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R).(Rsolute+dr/2:dr:Rsolute+R)
+        rs = typeof(R).(dr/2:dr:R)
         isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
-        new{typeof(R)}(Rsolute, R, rs, dr, boundary)
+        new{typeof(R)}(R, rs, dr, boundary)
     end
 end
 
-total_dims(geom::SphericalShellGeometry) = 3
+"""
+    SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:walls)
 
-coordinates(geom::SphericalShellGeometry) = geom.rs
+Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `R_inner` and outer radius `R_outer` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
+All quantities are assumed to depend only on the radial coordinate ``r``.
+"""
+struct SphericalShellGeometry{T} <: AbstractGeometry{T}
+    R_inner::T
+    R_outer::T
+    rs::Vector{T}
+    dr::T
+    boundary::Symbol
+    function SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:walls)
+        R_inner, R_outer, dr = promote(R_inner, R_outer, dr)
+        boundaries = [:walls]
+        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        rs = typeof(R_inner).(R_inner+dr/2:dr:R_outer)
+        isinteger(1 / dr) || throw(ArgumentError("dr must comply with the unit length"))
+        new{typeof(R_inner)}(R_inner, R_outer, rs, dr, boundary)
+    end
+end
 
-function integrate_func(geom::SphericalShellGeometry)
+coordinates(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = geom.rs
+
+function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
     rs = copy(geom.rs)
     rssquared = rs .* rs
     f -> 4π * geom.dr * sum(f .* rssquared)
+end
+
+isboundary(geom::SphericalGeometry, r::Real) = r > geom.R
+
+isboundary(geom::SphericalShellGeometry, r::Real) = r < geom.R_inner || r > geom.R_outer
+
+function conv_func(geom::SphericalGeometry; _...)
+    rs = copy(geom.rs)
+    # TODO: convplan
+    (f, g) -> conv_spherical(f, g, rs)
 end
 
 function conv_func(geom::SphericalShellGeometry; fft=true)
@@ -211,59 +238,25 @@ function conv_func(geom::SphericalShellGeometry; fft=true)
     (f, g) -> conv_spherical_shell(f, g, rs; fft, convplan)
 end
 
-isboundary(geom::SphericalShellGeometry, r::Real) = r < geom.Rsolute || r > geom.Rsolute + geom.R
-
-function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
-    pad <= geom.Rsolute || throw(ArgumentError("pad must be ≤ Rsolute"))
-    if geom.Rsolute - geom.rs[begin] >= pad
+function ensure_padding!(geom::SphericalGeometry, pad::Real)
+    if geom.rs[end] - geom.R >= 2 * pad
         return
     end
     dr = geom.dr
     empty!(geom.rs)
-    append!(geom.rs, -pad+geom.Rsolute+dr/2:dr:geom.Rsolute+geom.R+pad)
+    append!(geom.rs, dr/2:dr:geom.R+2*pad)
 end
 
-"""
-    SphericalGeometry(R::Real, dr::Real; boundary=:reflective)
-
-Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:reflective`).
-All quantities are assumed to depend only on the radial coordinate ``r``.
-"""
-struct SphericalGeometry{T} <: AbstractGeometry{T}
-    R::T
-    rs::Vector{T}
-    dr::T
-    boundary::Symbol
-    function SphericalGeometry(R::Real, dr::Real; boundary=:reflective)
-        R, dr = promote(R, dr)
-        boundaries = [:reflective]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R).(dr/2:dr:R)
-        isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
-        new{typeof(R)}(R, rs, dr, boundary)
+function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
+    pad <= geom.R_inner || throw(ArgumentError("pad must be ≤ R_inner"))
+    if geom.R_inner - geom.rs[begin] >= pad
+        return
     end
+    dr = geom.dr
+    empty!(geom.rs)
+    append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
 end
 
-total_dims(geom::SphericalGeometry) = 3
+const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalShellGeometry{T}}
 
-coordinates(geom::SphericalGeometry) = geom.rs
-
-function integrate_func(geom::SphericalGeometry)
-    rs = copy(geom.rs)
-    rssquared = rs .* rs
-    f -> 4π * geom.dr * sum(f .* rssquared)
-end
-
-function conv_func(geom::SphericalGeometry; fft=true)
-    rs = copy(geom.rs)
-    # TODO: convplan
-    (f, g) -> conv_spherical(f, g, rs)
-end
-
-isboundary(geom::SphericalGeometry, r::Real) = false
-
-function ensure_padding!(geom::SphericalGeometry, pad::Real)
-    nothing
-end
-
-const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalGeometry{T}}
+total_dims(geom::ThreeDimensionalGeometries) = 3
