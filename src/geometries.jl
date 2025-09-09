@@ -1,5 +1,5 @@
 """
-    floattype(geom)
+    floattype(geom::AbstractGeometry)
 
 Return the type used for floating-point data and calculations.
 """
@@ -20,13 +20,19 @@ Return the number of dimensions of the underlying geometry.
 """
 total_dims(geom::AbstractGeometry)
 
-
 """
     coordinates(geom::AbstractGeometry)
 
-Return an array with the coordinates of `geom`.
+Return the coordinate grid of `geom`.
 """
 coordinates(geom::AbstractGeometry)
+
+"""
+    coordinate_labels(geom::AbstractGeometry)
+
+Return an array with the coordinate labels of `geom`.
+"""
+coordinate_labels(geom::AbstractGeometry)
 
 """
     integrate_func(geom::AbstractGeometry)
@@ -70,7 +76,7 @@ end
 """
     volume(geom::AbstractGeometry)
 
-Return the volume of the domain, thereby excluding boundary regions.
+Return the volume of the system with geometry `geom`, thereby excluding regions within the boundary as determined by [`isboundary`](@ref).
 """
 function volume(geom::AbstractGeometry)
     a = ones(floattype(geom), size(coordinates(geom)))
@@ -85,7 +91,7 @@ Construct a one-dimensional coordinate system with length `L`, discretization `d
 
 !!! note
     This constructs a truly one-dimensional system.
-    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref) or [`SphericalShellGeometry`](@ref).
+    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
 """
 struct OneDimensionalGeometry{T} <: AbstractGeometry{T}
     L::T
@@ -106,14 +112,16 @@ total_dims(geom::OneDimensionalGeometry) = 1
 
 coordinates(geom::OneDimensionalGeometry) = geom.xs
 
+coordinate_labels(geom::OneDimensionalGeometry) = ["x"]
+
 function integrate_func(geom::OneDimensionalGeometry)
     f -> geom.dx * sum(f)
 end
 
-function conv_func(geom::OneDimensionalGeometry; fft=true)
+function conv_func(geom::OneDimensionalGeometry; mode=:fft)
     xs = copy(geom.xs)
-    convplan = fft ? Convplan(xs) : nothing
-    (f, g) -> conv1d(f, g, geom.dx; fft, convplan)
+    convplan = mode == :fft ? Convplan(xs) : nothing
+    (f, g) -> conv1d(f, g, geom.dx; mode, convplan)
 end
 
 isboundary(geom::OneDimensionalGeometry, x::Real) = x < 0 || x > geom.L
@@ -131,7 +139,7 @@ end
     PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
 
 Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
-All quantities are assumed to depend only on the coordinate ``z`` and to be integrated out over the lateral directions ``x`` and ``y``.
+All quantities are assumed to depend only on the coordinate ``z`` and to be translationally invariant along the lateral directions ``x`` and ``y``.
 """
 struct PlanarGeometry{T} <: AbstractGeometry{T}
     L::T
@@ -150,14 +158,16 @@ end
 
 coordinates(geom::PlanarGeometry) = geom.zs
 
+coordinate_labels(geom::PlanarGeometry) = ["z"]
+
 function integrate_func(geom::PlanarGeometry)
     f -> geom.dz * sum(f)
 end
 
-function conv_func(geom::PlanarGeometry; fft=true)
+function conv_func(geom::PlanarGeometry; mode=:fft)
     zs = copy(geom.zs)
-    convplan = fft ? Convplan(zs) : nothing
-    (f, g) -> conv1d(f, g, geom.dz; fft, convplan)
+    convplan = mode == :fft ? Convplan(zs) : nothing
+    (f, g) -> conv1d(f, g, geom.dz; mode, convplan)
 end
 
 isboundary(geom::PlanarGeometry, z::Real) = z < 0 || z > geom.L
@@ -216,6 +226,8 @@ end
 
 coordinates(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = geom.rs
 
+coordinate_labels(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = ["r"]
+
 function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
     rs = copy(geom.rs)
     rssquared = rs .* rs
@@ -232,10 +244,10 @@ function conv_func(geom::SphericalGeometry; _...)
     (f, g) -> conv_spherical(f, g, rs)
 end
 
-function conv_func(geom::SphericalShellGeometry; fft=true)
+function conv_func(geom::SphericalShellGeometry; mode=:fft)
     rs = copy(geom.rs)
-    convplan = fft ? Convplan(rs) : nothing
-    (f, g) -> conv_spherical_shell(f, g, rs; fft, convplan)
+    convplan = mode == :fft ? Convplan(rs) : nothing
+    (f, g) -> conv_spherical_shell(f, g, rs; mode, convplan)
 end
 
 function ensure_padding!(geom::SphericalGeometry, pad::Real)

@@ -2,7 +2,7 @@
     step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
 
 Perform an iteration step which updates the density profile `ρ` according to the solve method `solver`.
-The solver may use the right-hand side of the Euler-Lagrange equation `ρEL` or the residual `ΔρEL` to determine `ρ`.
+The current state of the right-hand side of the Euler-Lagrange equation `ρEL` and the residual `ΔρEL` are provided.
 
 See also [`solve`](@ref), [`PicardSolver`](@ref), [`AndersonSolver`](@ref).
 """
@@ -14,11 +14,9 @@ step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::Ab
 Construct a solver in the geometry `geom` that uses Picard iteration with mixing parameter `α`.
 
 One iteration step has the form
-
 ```math
 \\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}
 ```
-
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
 If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
@@ -117,11 +115,9 @@ FixedPointAccelerationJLSolver(geom; kwargs...) = error("FixedPointAcceleration 
     solve(functional::AbstractFunctional; <keyword arguments>)
 
 Find the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
-
 ```math
 \\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)
 ```
-
 of classical DFT.
 The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the given `functional`.
 The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
@@ -143,8 +139,8 @@ The function returns a NamedTuple with the following keys:
 
   - `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
   - `T::Real=1.0`: Temperature
-  - `μ::Union{Number, Missing}=missing`: Chemical potential
-  - `ρ̄::Union{Number, Missing}=missing`: Mean density
+  - `μ::Union{Number,Missing}=missing`: Chemical potential
+  - `ρ̄::Union{Number,Missing}=missing`: Mean density
   - `ρ_init::Union{AbstractArray,Function}=zero`: Initial density profile
   - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
   - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.

@@ -24,7 +24,7 @@ Pages = ["geometries.jl"]
 ## Functionals
 
 !!! note
-    Constructors of functionals might modify the provided geometry (e.g. to add padding at the boundary).
+    Constructors of functionals might mutate the provided geometry (e.g. to add padding at the boundary).
 
 ```@autodocs
 Modules = [ClassicalDFT]

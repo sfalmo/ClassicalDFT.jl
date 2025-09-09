@@ -9,7 +9,7 @@ function fill_lindep!(s, v⃗, R)
     s, v⃗
 end
 
-function get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5; _...)
+function _get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5; _...)
     ω̄ = Dict{Int,Vector{eltype(zs)}}()
     ω̄⃗ = Dict{Int,Vector{SVector{1,eltype(zs)}}}()
     ω̄_funcs = Dict(
@@ -34,7 +34,7 @@ function get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5;
     return ω̄, ω̄⃗
 end
 
-function get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p_lanczos::Real=1.0, _...)
+function _get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p_lanczos::Real=1.0, _...)
     ω̃ = Dict{Int,Vector{eltype(rs)}}()
     iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
     ks = ks_spherical(rs)
@@ -51,26 +51,25 @@ function get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p
 end
 
 """
-    get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.5)
+    get_weight_functions(option, coords::AbstractVector{<:Real}, dr::Real, R::Real=0.5)
 
-Construct the scalar and vectorial weight functions for the given (radial or planar) uniaxial grid `coords`.
+Construct the scalar and vectorial weight functions for the given (radial or planar) uniaxial grid `coords` with discretization interval `dr`.
 `option` can be:
   - `:projected`: return the projected weight functions `ω̄, ω̄⃗`.
   - `:Fourier_from_projected`: return the weight functions `ω̃, iω̃⃗` in Fourier space constructed from `ω̄, ω̄⃗` using the projection-slice theorem.
-  - `:Fourier`: return the weight functions `ω̃, iω̃⃗` evaluated in Fourier space.
+  - `:Fourier`: return the weight functions `ω̃, iω̃⃗` via analytic evaluation in Fourier space.
   - `:radial_from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
-  - `:radial`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated in Fourier space.
+  - `:radial`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated analytically in Fourier space.
 """
-function get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.5; kwargs...)
+function get_weight_functions(option, coords::AbstractVector{<:Real}, dr::Real, R::Real=0.5; kwargs...)
     rs = copy(coords)
-    dr = 2 * rs[rs.>0][1]
     zs = rs .- rs[1]
     isinteger(R / dr) || @warn "non-optimal grid spacing $dr for R=$R"
     if option != :projected
         zs = vcat(zs, zs .+ zs[end] .+ dr)
     end
     if option ∈ [:projected, :Fourier_from_projected, :radial_from_projected]
-        ω̄, ω̄⃗ = get_weight_functions_projected(zs, R; kwargs...)
+        ω̄, ω̄⃗ = _get_weight_functions_projected(zs, R; kwargs...)
         if option == :projected
             return ω̄, ω̄⃗
         end
@@ -89,7 +88,7 @@ function get_weight_functions(option, coords::AbstractVector{<:Real}, R::Real=0.
         end
     end
     if option ∈ [:Fourier, :radial]
-        ω̃, iω̃⃗ = get_weight_functions_Fourier(rs, R; kwargs...)
+        ω̃, iω̃⃗ = _get_weight_functions_Fourier(rs, R; kwargs...)
         if option == :Fourier
             return ω̃, iω̃⃗
         end
@@ -151,31 +150,31 @@ function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
 end
 
 function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
-    ω, ω⃗ = get_weight_functions(:projected, geom.zs, σ / 2; kwargs...)
+    ω, ω⃗ = get_weight_functions(:projected, geom.zs, geom.dz, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
-    ω, ω⃗ = get_weight_functions(:projected, geom.rs, σ / 2; kwargs...)
+    ω, ω⃗ = get_weight_functions(:projected, geom.rs, geom.dr, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
-    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:radial, kwargs...)
     weight_construction ∈ [:radial, :radial_from_projected] || throw(ArgumentError("weight_construction must be ∈ [:radial, :radial_from_projected]"))
-    ω, ω⃗ = get_weight_functions(weight_construction, geom.rs, σ / 2; kwargs...)
+    ω, ω⃗ = get_weight_functions(weight_construction, geom.rs, geom.dr, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 geometry(weights::FMTWeights) = weights.geom
@@ -202,13 +201,10 @@ fill_lindep!(s, v⃗, weights::FMTWeights) = fill_lindep!(s, v⃗, weights.σ / 
 Class of functionals that describe hard-core systems with fundamental measure theory (FMT).
 
 The excess free energy possesses the general form
-
 ```math
 \\beta F_\\mathrm{exc}[\\rho] = \\int \\mathrm{d}\\vec{r} \\Phi(\\{n_\\alpha(\\vec{r})\\})
 ```
-
 with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_\\alpha * \\rho)(\\vec{r})`` that are obtained from convolutions of the density profile ``\\rho(\\vec{r})`` with appropriate weight functions ``\\{\\omega_\\alpha(\\vec{r})\\}``.
-The parameter `Kind` determines the form of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})``.
 
 For constructing specific kinds of well-known FMT functionals, see also [`PercusFunctional`](@ref), [`RosenfeldFunctional`](@ref), [`WhiteBearFunctional`](@ref), [`WhiteBearMkIIFunctional`](@ref).
 """

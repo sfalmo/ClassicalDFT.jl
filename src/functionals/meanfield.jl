@@ -2,11 +2,9 @@
 Class of mean-field functionals.
 
 The excess free energy is given by
-
 ```math
 F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho(\\vec{r}) \\rho(\\vec{r}') \\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)
 ```
-
 where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field approximation.
 
 See also [`LennardJonesMeanFieldFunctional`](@ref).

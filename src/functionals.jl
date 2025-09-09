@@ -1,5 +1,5 @@
 """
-    floattype(functional)
+    floattype(functional::AbstractFunctional)
 
 Return the type used for floating-point data and calculations.
 """
@@ -7,7 +7,7 @@ floattype(::Type{<:AbstractFunctional{T}}) where {T} = T
 floattype(functional::AbstractFunctional) = floattype(typeof(functional))
 
 """
-    geometry(functional)
+    geometry(functional::AbstractFunctional)
 
 Return the underlying geometry for which the functional was constructed.
 """

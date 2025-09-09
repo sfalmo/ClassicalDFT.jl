@@ -40,6 +40,14 @@ Public = false
 Pages = ["types.jl"]
 ```
 
+## Convolutions
+
+```@autodocs
+Modules = [ClassicalDFT]
+Public = false
+Pages = ["convolutions.jl"]
+```
+
 ## Utils
 
 ```@autodocs

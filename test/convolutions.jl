@@ -84,8 +84,8 @@ using StaticArrays
         f[rs.<4.5] .= 1.0
         f[rs.<1.3] .= 0.0
 
-        ω, ω⃗ = get_weight_functions(:radial_from_projected, rs)
-        ω̄, ω̄⃗ = get_weight_functions(:projected, rs)
+        ω, ω⃗ = get_weight_functions(:radial_from_projected, rs, dr)
+        ω̄, ω̄⃗ = get_weight_functions(:projected, rs, dr)
 
         @test maximum(abs, conv_spherical(f, ω[2], rs) .- conv_spherical_shell(f, ω̄[2], rs)) < 1e-13
         # some numerical inaccuracies are expected for the vectorial cases, the following are heuristic bounds

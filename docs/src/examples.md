@@ -15,7 +15,7 @@ functional = PercusFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 2.0
 ρ = solve(functional; Vext, T, μ).ρ
-plot(coordinates(geom), ρ, label="ρ(x)")
+plot(geom, ρ, label="ρ")
 savefig("HR_walls.svg"); nothing # hide
 ```
 
@@ -37,7 +37,7 @@ functional = RosenfeldFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 3.0
 ρ = solve(functional; Vext, T, μ).ρ
-plot(coordinates(geom), ρ, label="ρ(z)")
+plot(geom, ρ, label="ρ")
 savefig("HS_walls.svg"); nothing # hide
 ```
 
@@ -59,7 +59,7 @@ functional = RosenfeldFunctional(geom)
 Vext(r) = 0
 T, μ = 1.0, 3.0
 ρ = solve(functional; Vext, T, μ).ρ
-plot(coordinates(geom), ρ, label="ρ(r)")
+plot(geom, ρ, label="ρ")
 savefig("HS_spherical.svg"); nothing # hide
 ```
 
@@ -71,7 +71,7 @@ The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional p
 
 ### Hard-wall confinement
 
-In the following, the first few iterations are done with the default [`PicardSolver`](@ref) before switching to the [`AndersonSolver`](@ref), which is usually more efficient.
+In the following, the first few iterations are carried out with the default [`PicardSolver`](@ref) before switching to the [`AndersonSolver`](@ref), which usually accelerates convergence.
 The progress of the iterations is monitored with [`PrintCallback`](@ref).
 
 ```@example
@@ -87,7 +87,7 @@ T, μ = 1.5, 1.0
 callbacks = [PrintCallback(["iteration", "‖ΔρEL‖"]; every=10)]
 ρ = solve(functional; Vext, T, μ, callbacks, maxiter=50).ρ
 ρ = solve(functional; Vext, T, μ, callbacks, ρ_init=ρ, solver=AndersonSolver(geom)).ρ
-plot(coordinates(geom), ρ, label="ρ(z)")
+plot(geom, ρ, label="ρ")
 savefig("LJ_walls.svg"); nothing # hide
 ```
 
@@ -111,7 +111,7 @@ Vext(x) = 0
 T = 0.9
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 ρ = solve(functional; Vext, T, ρ̄, ρ_init).ρ
-plot(coordinates(geom), ρ, label="ρ(z)")
+plot(geom, ρ, label="ρ")
 savefig("LJ_coex.svg"); nothing # hide
 ```
 

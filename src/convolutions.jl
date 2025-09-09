@@ -63,17 +63,17 @@ function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:Abst
 end
 
 """
-    conv1d(f::AbstractVector, g::AbstractVector, dx::Real=1; fft::Bool=true, kwargs...)
+    conv1d(f::AbstractVector, g::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
 
-Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `fft`).
+Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `mode`, which can be `:direct` or `:fft`).
 
 Elements of `f` and `g` can be scalar or `SVector`s.
 `kwargs` are forwarded to the low-level convolution methods.
 
 See also [`conv1d_direct`](@ref), [`conv1d_fft`](@ref).
 """
-function conv1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; fft::Bool=true, kwargs...)
-    fft ? conv1d_fft(f, g, dx; kwargs...) : conv1d_direct(f, g, dx; kwargs...)
+function conv1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    mode == :fft ? conv1d_fft(f, g, dx; kwargs...) : conv1d_direct(f, g, dx; kwargs...)
 end
 
 function conv1d(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
@@ -141,8 +141,8 @@ ks_spherical(rs::AbstractVector{<:Real}) = rfftfreq(2*length(rs), 1 / (2 * rs[1]
     fft_spherical(f::AbstractVector, rs::AbstractVector)
 
 Evaluate the Fourier transform of the spherically symmetric function `f` given on the radial grid `rs` starting at the origin at half-bin intervals (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
-The result is given on the radial grid `ks = 0:π/R:π/dr` in Fourier space.
-The transform is also known as: spherical Bessel transform, Fourier-Bessel transform, Hankel transform of order 1/2
+The result is given on the corresponding radial grid in Fourier space, see [`ks_spherical`](@ref).
+This transform is also known as: spherical Bessel transform, Fourier-Bessel transform, Hankel transform of order 1/2
 
 Elements of `f` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f(r) \\hat{e}_r``).
 """
