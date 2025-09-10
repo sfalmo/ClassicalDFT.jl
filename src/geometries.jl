@@ -7,11 +7,11 @@ floattype(::Type{<:AbstractGeometry{T}}) where {T} = T
 floattype(geom::AbstractGeometry) = floattype(typeof(geom))
 
 function init_array(f::AbstractArray, geom::AbstractGeometry)
-    size(f) == size(coordinates(geom)) || throw(ArgumentError("array must match the coordinates of the geometry"))
+    size(f) == coordinate_size(geom) || throw(ArgumentError("array must match the coordinate size of the geometry"))
     floattype(geom).(f)
 end
 
-init_array(f::Function, geom::AbstractGeometry) = floattype(geom).(f.(coordinates(geom)))
+init_array(f::Function, geom::AbstractGeometry) = floattype(geom).(f.(coordinate_mesh(geom)))
 
 """
     total_dims(geom::AbstractGeometry)
@@ -21,11 +21,33 @@ Return the number of dimensions of the underlying geometry.
 total_dims(geom::AbstractGeometry)
 
 """
-    coordinates(geom::AbstractGeometry)
+    coordinate_axes(geom::AbstractGeometry)
 
-Return the coordinate grid of `geom`.
+Return the coordinate axes of `geom`.
 """
-coordinates(geom::AbstractGeometry)
+coordinate_axes(geom::AbstractGeometry)
+
+"""
+    coordinate_size(geom::AbstractGeometry)
+
+Return the size of the coordinate mesh of `geom`.
+"""
+function coordinate_size(geom::AbstractGeometry)
+    length.(coordinate_axes(geom))
+end
+
+"""
+    coordinate_mesh(geom::AbstractGeometry)
+
+Return an iterator over the coordinate mesh of `geom`.
+
+If only the size of the mesh is required, use [`coordinate_size`](@ref).
+To obtain the coordinate axes, see [`coordinate_axes`](@ref).
+"""
+function coordinate_mesh(geom::AbstractGeometry)
+    rs_axes = coordinate_axes(geom)
+    Iterators.map(SVector, Iterators.product(rs_axes...))
+end
 
 """
     coordinate_labels(geom::AbstractGeometry)
@@ -51,11 +73,11 @@ Geometry-specific settings can be given in `kwargs`.
 conv_func(geom::AbstractGeometry; kwargs...)
 
 """
-    isboundary(geom::AbstractGeometry, x)
+    isboundary(geom::AbstractGeometry, r⃗)
 
-Check if the coordinate `x` is within a region controlled by the boundary conditions of the geometry `geom`.
+Check if the coordinate `r⃗` is within a region controlled by the boundary conditions of the geometry `geom`.
 """
-isboundary(geom::AbstractGeometry, x) = x -> false
+isboundary(geom::AbstractGeometry, r⃗) = r⃗ -> false
 
 """
     ensure_padding!(geom::AbstractGeometry, pad::Real)
@@ -65,12 +87,16 @@ Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
 """
-    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(x, v) -> zero(v))
+    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, v) -> zero(v))
 
 Sets values of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
 """
-function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(x, v) -> zero(v))
-    map!((x, v) -> isboundary(geom, x) ? boundary_func(x, v) : v, a, coordinates(geom), a)
+function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, v) -> zero(v))
+    for (r⃗, i) in zip(coordinate_mesh(geom), eachindex(a))
+        if isboundary(geom, r⃗)
+            a[i] = boundary_func(r⃗, a[i])
+        end
+    end
 end
 
 """
@@ -79,7 +105,7 @@ end
 Return the volume of the system with geometry `geom`, thereby excluding regions within the boundary as determined by [`isboundary`](@ref).
 """
 function volume(geom::AbstractGeometry)
-    a = ones(floattype(geom), size(coordinates(geom)))
+    a = ones(floattype(geom), coordinate_size(geom))
     set_boundary!(a, geom)
     integrate_func(geom)(a)
 end
@@ -102,17 +128,17 @@ struct OneDimensionalGeometry{T} <: AbstractGeometry{T}
         L, dx = promote(L, dx)
         boundaries = [:periodic, :walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        xs = typeof(L).(dx/2:dx:L)
         isinteger(1 / dx) && isinteger(L / dx) || throw(ArgumentError("dx must comply with the unit length and L"))
+        xs = dx/2:dx:L
         new{typeof(L)}(L, xs, dx, boundary)
     end
 end
 
 total_dims(geom::OneDimensionalGeometry) = 1
 
-coordinates(geom::OneDimensionalGeometry) = geom.xs
+coordinate_axes(geom::OneDimensionalGeometry) = (geom.xs,)
 
-coordinate_labels(geom::OneDimensionalGeometry) = ["x"]
+coordinate_labels(geom::OneDimensionalGeometry) = ("x",)
 
 function integrate_func(geom::OneDimensionalGeometry)
     f -> geom.dx * sum(f)
@@ -121,10 +147,10 @@ end
 function conv_func(geom::OneDimensionalGeometry; mode=:fft)
     xs = copy(geom.xs)
     convplan = mode == :fft ? Convplan(xs) : nothing
-    (f, g) -> conv1d(f, g, geom.dx; mode, convplan)
+    (f, g) -> conv_1d(f, g, geom.dx; mode, convplan)
 end
 
-isboundary(geom::OneDimensionalGeometry, x::Real) = x < 0 || x > geom.L
+isboundary(geom::OneDimensionalGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
 
 function ensure_padding!(geom::OneDimensionalGeometry, pad::Real)
     if abs(geom.xs[1]) >= pad || geom.boundary == :periodic
@@ -133,6 +159,56 @@ function ensure_padding!(geom::OneDimensionalGeometry, pad::Real)
     dx = geom.dx
     empty!(geom.xs)
     append!(geom.xs, -pad+dx/2:dx:geom.L+pad)
+end
+
+"""
+    ThreeDimensionalGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
+
+Construct a one-dimensional coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+
+!!! note
+    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
+"""
+struct ThreeDimensionalGeometry{T} <: AbstractGeometry{T}
+    L⃗::SVector{3,T}
+    rs::NTuple{3,Vector{T}}
+    dr⃗::SVector{3,T}
+    boundary::Symbol
+    function ThreeDimensionalGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
+        L⃗, dr⃗ = promote(SVector(L⃗), SVector(dr⃗))
+        dim = 3
+        length(L⃗) == length(dr⃗) && length(L⃗) == dim || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == 3"))
+        boundaries = [:periodic, :walls]
+        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:dim]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
+        rs = (dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:dim)
+        new{eltype(L⃗)}(L⃗, rs, dr⃗, boundary)
+    end
+end
+
+coordinate_axes(geom::ThreeDimensionalGeometry) = geom.rs
+
+coordinate_labels(geom::ThreeDimensionalGeometry) = ("x", "y", "z")
+
+function integrate_func(geom::ThreeDimensionalGeometry)
+    f -> prod(geom.dr⃗) * sum(f)
+end
+
+function conv_func(geom::ThreeDimensionalGeometry; _...)
+    convplan = Convplan(coordinate_mesh(geom))
+    (f, g) -> conv_nd(f, g, geom.dr⃗; convplan)
+end
+
+isboundary(geom::ThreeDimensionalGeometry, r⃗::SVector{3}) = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
+
+function ensure_padding!(geom::ThreeDimensionalGeometry, pad::Real)
+    if all([abs(rsd) >= pad for rsd in geom.rs]) || geom.boundary == :periodic
+        return
+    end
+    for d in 1:length(geom.rs)
+        empty!(geom.rs[d])
+        append!(geom.rs[d], [-pad+geom.dr⃗[d]/2:geom.dr⃗[d]:geom.L⃗[d] for d in 1:length(geom.rs)])
+    end
 end
 
 """
@@ -150,15 +226,15 @@ struct PlanarGeometry{T} <: AbstractGeometry{T}
         L, dz = promote(L, dz)
         boundaries = [:periodic, :walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        zs = typeof(L).(dz/2:dz:L)
         isinteger(1 / dz) && isinteger(L / dz) || throw(ArgumentError("dz must comply with the unit length and L"))
+        zs = dz/2:dz:L
         new{typeof(L)}(L, zs, dz, boundary)
     end
 end
 
-coordinates(geom::PlanarGeometry) = geom.zs
+coordinate_axes(geom::PlanarGeometry) = (geom.zs,)
 
-coordinate_labels(geom::PlanarGeometry) = ["z"]
+coordinate_labels(geom::PlanarGeometry) = ("z",)
 
 function integrate_func(geom::PlanarGeometry)
     f -> geom.dz * sum(f)
@@ -167,10 +243,10 @@ end
 function conv_func(geom::PlanarGeometry; mode=:fft)
     zs = copy(geom.zs)
     convplan = mode == :fft ? Convplan(zs) : nothing
-    (f, g) -> conv1d(f, g, geom.dz; mode, convplan)
+    (f, g) -> conv_1d(f, g, geom.dz; mode, convplan)
 end
 
-isboundary(geom::PlanarGeometry, z::Real) = z < 0 || z > geom.L
+isboundary(geom::PlanarGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
 
 function ensure_padding!(geom::PlanarGeometry, pad::Real)
     if abs(geom.zs[1]) >= pad || geom.boundary == :periodic
@@ -196,8 +272,8 @@ struct SphericalGeometry{T} <: AbstractGeometry{T}
         R, dr = promote(R, dr)
         boundaries = [:wall]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R).(dr/2:dr:R)
         isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
+        rs = dr/2:dr:R
         new{typeof(R)}(R, rs, dr, boundary)
     end
 end
@@ -218,15 +294,15 @@ struct SphericalShellGeometry{T} <: AbstractGeometry{T}
         R_inner, R_outer, dr = promote(R_inner, R_outer, dr)
         boundaries = [:walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        rs = typeof(R_inner).(R_inner+dr/2:dr:R_outer)
         isinteger(1 / dr) || throw(ArgumentError("dr must comply with the unit length"))
+        rs = R_inner+dr/2:dr:R_outer
         new{typeof(R_inner)}(R_inner, R_outer, rs, dr, boundary)
     end
 end
 
-coordinates(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = geom.rs
+coordinate_axes(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = (geom.rs,)
 
-coordinate_labels(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = ["r"]
+coordinate_labels(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = ("r",)
 
 function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
     rs = copy(geom.rs)
@@ -234,9 +310,9 @@ function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry
     f -> 4π * geom.dr * sum(f .* rssquared)
 end
 
-isboundary(geom::SphericalGeometry, r::Real) = r > geom.R
+isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
-isboundary(geom::SphericalShellGeometry, r::Real) = r < geom.R_inner || r > geom.R_outer
+isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
 function conv_func(geom::SphericalGeometry; _...)
     rs = copy(geom.rs)
@@ -269,6 +345,6 @@ function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
     append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
 end
 
-const ThreeDimensionalGeometries{T<:Real} = Union{<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalShellGeometry{T}}
+const ThreeDimensionalGeometries{T<:Real} = Union{<:ThreeDimensionalGeometry{T},<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalShellGeometry{T}}
 
 total_dims(geom::ThreeDimensionalGeometries) = 3

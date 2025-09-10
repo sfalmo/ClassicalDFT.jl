@@ -12,7 +12,7 @@ include("solvers.jl")
 
 export OneDimensionalGeometry,
     PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
-    total_dims, coordinates, integrate_func, conv_func
+    total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv_func
 export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,

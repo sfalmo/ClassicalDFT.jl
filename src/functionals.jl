@@ -25,7 +25,7 @@ The returned function has the following signature:
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(geometry(functional))
-    idplusext = zero(coordinates(geometry(functional)))
+    idplusext = zeros(coordinate_size(geometry(functional)))
     function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)
         idplusext .= T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
         replace!(idplusext, NaN => 0.0)
@@ -109,7 +109,7 @@ function c1_func(functional::CompositeFunctional)
     for f in functional.functionals
         push!(c1s, c1_func(f))
     end
-    result = zero(coordinates(geometry(functional)))
+    result = zeros(coordinate_size(geometry(functional)))
     function c1(ρ::AbstractArray, T::Real)
         result .= 0
         for c1 in c1s

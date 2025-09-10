@@ -59,9 +59,9 @@ struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <
     ΔρELs::Vector{A}
     F::M
     function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.15, cond_threshold::Real=1000) where {T<:Real,Geom<:AbstractGeometry{T}}
-        coords = coordinates(geom)
-        F = zeros(T, size(coords)..., m)
-        new{T,Geom,typeof(coords),typeof(F)}(α, cond_threshold, typeof(coords)[], typeof(coords)[], F)
+        A = typeof(zeros(T, coordinate_size(geom)...))
+        F = zeros(T, coordinate_size(geom)..., m)
+        new{T,Geom,A,typeof(F)}(α, cond_threshold, A[], A[], F)
     end
 end
 
@@ -137,11 +137,11 @@ The function returns a NamedTuple with the following keys:
 
 # Arguments
 
-  - `Vext::Union{AbstractArray,Function}=zero`: External potential which must be compatible with the underlying geometry of the functional
+  - `Vext::Union{AbstractArray,Function}=r⃗ -> 0`: External potential which must be compatible with the underlying geometry of the functional
   - `T::Real=1.0`: Temperature
   - `μ::Union{Number,Missing}=missing`: Chemical potential
   - `ρ̄::Union{Number,Missing}=missing`: Mean density
-  - `ρ_init::Union{AbstractArray,Function}=zero`: Initial density profile
+  - `ρ_init::Union{AbstractArray,Function}=r⃗ -> 0`: Initial density profile
   - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
   - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
   - `maxiter::Integer=10000`: Maximum number of iterations
@@ -149,7 +149,7 @@ The function returns a NamedTuple with the following keys:
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=zero, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Union{AbstractArray,Function}=zero, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=r⃗ -> 0, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Union{AbstractArray,Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end

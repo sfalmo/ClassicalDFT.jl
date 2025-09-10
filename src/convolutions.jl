@@ -3,13 +3,13 @@ using LinearAlgebra
 using StaticArrays
 
 """
-    conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1)
+    conv_1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1)
 
 Evaluate a one-dimensional convolution via explicit integration in real space.
 
 `f` and `g` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
-function conv1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; _...)
+function conv_1d_direct(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; _...)
     result = zero(f)
     l = length(f)
     for i in eachindex(f), j in eachindex(g)
@@ -31,7 +31,7 @@ end
 
 Plan a one-dimensional FFT convolution for functions matching the shape and type of `f`, i.e. plan `rfft` and `irfft` and preallocate buffers.
 
-See also [`conv1d_fft`](@ref).
+See also [`conv_1d_fft`](@ref).
 """
 function Convplan(f::AbstractVector{<:AbstractFloat})
     rfftP = plan_rfft(copy(f)) # just to be safe, plan_fft might overwrite f
@@ -42,7 +42,7 @@ function Convplan(f::AbstractVector{<:AbstractFloat})
 end
 
 """
-    conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(f))
+    conv_1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(f))
 
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
@@ -51,7 +51,7 @@ For performance, a `convplan` can be provided.
 
 See also [`Convplan`](@ref).
 """
-function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(f))
+function conv_1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(f))
     # Use in-place functions throughout to avoid allocations
     mul!(convplan.f̃, convplan.rfftP, f)
     mul!(convplan.g̃, convplan.rfftP, g)
@@ -63,28 +63,37 @@ function conv1d_fft(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:Abst
 end
 
 """
-    conv1d(f::AbstractVector, g::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    conv_1d(f::AbstractVector, g::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
 
 Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `mode`, which can be `:direct` or `:fft`).
 
 Elements of `f` and `g` can be scalar or `SVector`s.
 `kwargs` are forwarded to the low-level convolution methods.
 
-See also [`conv1d_direct`](@ref), [`conv1d_fft`](@ref).
+See also [`conv_1d_direct`](@ref), [`conv_1d_fft`](@ref).
 """
-function conv1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
-    mode == :fft ? conv1d_fft(f, g, dx; kwargs...) : conv1d_direct(f, g, dx; kwargs...)
+function conv_1d(f::AbstractVector{<:AbstractFloat}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    mode == :fft ? conv_1d_fft(f, g, dx; kwargs...) : conv_1d_direct(f, g, dx; kwargs...)
 end
 
-function conv1d(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+function conv_1d(f::AbstractVector{<:AbstractFloat}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
     # The "vectorial" quantities only have one element, so they can be reinterpreted as vectors of scalars
-    reinterpret(Vec, conv1d(f, reinterpret(T, g⃗), dx; kwargs...))
+    reinterpret(Vec, conv_1d(f, reinterpret(T, g⃗), dx; kwargs...))
 end
 
-conv1d(f⃗::AbstractVector{<:SVector{1}}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) = conv1d(g, f⃗, dx; kwargs...)
+conv_1d(f⃗::AbstractVector{<:SVector{1}}, g::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) = conv_1d(g, f⃗, dx; kwargs...)
 
-function conv1d(f⃗::AbstractVector{Vec}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
-    conv1d(reinterpret(T, f⃗), reinterpret(T, g⃗), dx; kwargs...)
+function conv_1d(f⃗::AbstractVector{Vec}, g⃗::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}}
+    conv_1d(reinterpret(T, f⃗), reinterpret(T, g⃗), dx; kwargs...)
+end
+
+"""
+    conv_nd(f::AbstractArray, g::AbstractArray, dr⃗::SVector; convplan=Convplan(f))
+
+TODO
+"""
+function conv_nd(f::AbstractArray, g::AbstractArray, dr⃗::SVector; convplan=Convplan(f))
+    error("to be implemented")
 end
 
 """
@@ -99,11 +108,11 @@ Similarly, for `ḡ`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``
 
 `kwargs` are forwarded to the one-dimensional convolution method.
 
-See also [`SphericalShellGeometry`](@ref), [`conv1d`](@ref), [`conv_spherical`](@ref).
+See also [`SphericalShellGeometry`](@ref), [`conv_1d`](@ref), [`conv_spherical`](@ref).
 """
 function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    conv1d(rs .* f, ḡ, dr; kwargs...) ./ rs
+    conv_1d(rs .* f, ḡ, dr; kwargs...) ./ rs
 end
 
 function _conv_spherical_shell_vectorial_part(ḡ⃗::AbstractVector{<:SVector}, dr::Real)
@@ -121,13 +130,13 @@ end
 function conv_spherical_shell(f::AbstractVector{<:AbstractFloat}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     Pg⃗ = _conv_spherical_shell_vectorial_part(ḡ⃗, dr)
-    (conv1d(rs .* f, ḡ⃗, dr; kwargs...) .+ conv1d(rs .* f, Pg⃗, dr; kwargs...) ./ rs) ./ rs
+    (conv_1d(rs .* f, ḡ⃗, dr; kwargs...) .+ conv_1d(rs .* f, Pg⃗, dr; kwargs...) ./ rs) ./ rs
 end
 
 function conv_spherical_shell(f⃗::AbstractVector{<:SVector}, ḡ⃗::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     Pg⃗ = _conv_spherical_shell_vectorial_part(ḡ⃗, dr)
-    (conv1d(rs .* f⃗, ḡ⃗, dr; kwargs...) .- conv1d(f⃗, Pg⃗, dr; kwargs...)) ./ rs
+    (conv_1d(rs .* f⃗, ḡ⃗, dr; kwargs...) .- conv_1d(f⃗, Pg⃗, dr; kwargs...)) ./ rs
 end
 
 """
@@ -195,7 +204,7 @@ The convolution is evaluated in Fourier space using the convolution theorem.
 
 Elements of both `f` and `g` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
 
-See also [`SphericalGeometry`](@ref), [`conv1d`](@ref), [`conv_spherical_shell`](@ref), [`fft_spherical`](@ref).
+See also [`SphericalGeometry`](@ref), [`conv_1d`](@ref), [`conv_spherical_shell`](@ref), [`fft_spherical`](@ref).
 """
 function conv_spherical(f::AbstractVector, g::AbstractVector, rs::AbstractVector{<:Real})
     ifft_spherical(fft_spherical(f, rs) .* fft_spherical(g, rs), rs)

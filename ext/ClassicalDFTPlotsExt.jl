@@ -1,10 +1,13 @@
 module ClassicalDFTPlotsExt
 
 using Plots: Plots, plot, plot!, gui
-using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackArgs, coordinates, coordinate_labels, geometry
+using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackArgs, coordinate_axes, coordinate_labels, geometry
 
 function Plots.plot!(p::Plots.Plot, geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)
-    plot!(p, coordinates(geom), a, xlabel=coordinate_labels(geom)[1], args...; kwargs...)
+    if length(coordinate_axes(geom)) == 1
+        plot!(p, coordinate_axes(geom)[1], a, xlabel=coordinate_labels(geom)[1], args...; kwargs...)
+    end
+    throw(ArgumentError("plot! not implemented for geometries with more than one coordinate axis"))
 end
 
 function Plots.plot(geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)

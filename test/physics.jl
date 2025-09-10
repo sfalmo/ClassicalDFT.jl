@@ -18,7 +18,7 @@ using Test
         V = ClassicalDFT.volume(geometry(functional))
         Fexc = Fexc_func(functional)
         c1 = c1_func(functional)
-        ρ = zero(coordinates(geometry(functional))) .+ ρb
+        ρ = zeros(coordinate_size(geometry(functional))) .+ ρb
         (1 - c1(ρ, T)[1]) - Fexc(ρ, T) / (V * T * ρb)
     end
 
@@ -109,8 +109,8 @@ using Test
                 @test all(ρ_bulk .== ρ_bulk[1])
                 ρb = ρ_bulk[1]
                 functional_walls, ρ_walls = test_systems[(system, :walls, 1.0)]
-                rs = coordinates(geometry(functional_walls))
-                ρ = ρ_walls[rs.>0]
+                zs = coordinate_axes(geometry(functional_walls))[1]
+                ρ = ρ_walls[zs.>0]
                 ρ_contact = ρ[1] + 0.5 * (ρ[1] - ρ[2]) # linear extrapolation to wall for better accuracy
                 @test ρ_contact > 0
                 @test ρ_contact ≈ ρb * Z(functional_bulk, ρb, T) atol=atol
@@ -130,11 +130,11 @@ using Test
 
                 atol = 1e-7
                 # unscaled coordinates and densities should not be equal
-                @test_broken all(coordinates(geom1) .≈ coordinates(geom2))
+                @test_broken all(coordinate_mesh(geom1) .≈ coordinate_mesh(geom2))
                 @test_broken maximum(abs, ρ1 .- ρ2) < atol
                 d = total_dims(geom1)
                 # scaled coordinates and densities should be equal
-                @test all(coordinates(geom1) ./ σ1 .≈ coordinates(geom2) ./ σ2)
+                @test all(coordinate_mesh(geom1) ./ σ1 .≈ coordinate_mesh(geom2) ./ σ2)
                 @test maximum(abs, ρ1 .* σ1^d .- ρ2 .* σ2^d) < atol
             end
         end

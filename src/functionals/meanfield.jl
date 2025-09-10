@@ -15,7 +15,7 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}
     ϕ_att::A
     function MeanFieldFunctional{T,Geom}(geom::Geom; σ::Real, ϕ_att_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T}}
         ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ
-        rs = coordinates(geom)
+        rs = coordinate_axes(geom)[1]
         # the following assumes dims(rs) == 1 at the moment
         rs = rs .- rs[1]
         ϕ_att = floattype(geom).(ϕ_att_func.(rs))
@@ -27,7 +27,7 @@ end
 function Fexc_func(functional::MeanFieldFunctional)
     integrate = integrate_func(geometry(functional))
     conv = conv_func(geometry(functional))
-    integrand = zero(coordinates(geometry(functional)))
+    integrand = zeros(coordinate_size(geometry(functional)))
     ϕ_att = functional.ϕ_att
     function Fexc(ρ::AbstractArray, T::Real=1)
         integrand .= ρ .* conv(ρ, ϕ_att)

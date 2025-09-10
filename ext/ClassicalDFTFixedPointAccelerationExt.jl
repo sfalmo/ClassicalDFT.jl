@@ -1,7 +1,7 @@
 module ClassicalDFTFixedPointAccelerationExt
 
 using FixedPointAcceleration: fixed_point_new_input
-using ClassicalDFT: ClassicalDFT, AbstractSolver, AbstractGeometry, coordinates
+using ClassicalDFT: ClassicalDFT, AbstractSolver, AbstractGeometry, coordinate_size
 
 struct FixedPointAccelerationJLSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M<:AbstractMatrix{T},K} <: AbstractSolver{T,Geom}
     ρs::Vector{A}
@@ -13,7 +13,7 @@ struct FixedPointAccelerationJLSolver{T<:Real,Geom<:AbstractGeometry{T},A<:Abstr
 end
 
 function ClassicalDFT.FixedPointAccelerationJLSolver(geom::Geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...) where {T<:Real,Geom<:AbstractGeometry{T}}
-    coords = coordinates(geom)
+    coords = zeros(T, coordinate_size(geom)...)
     inputs = zeros(T, length(coords), m)
     outputs = copy(inputs)
     merged_kwargs = merge(default_kwargs, kwargs)

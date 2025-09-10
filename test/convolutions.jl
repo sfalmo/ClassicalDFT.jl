@@ -4,7 +4,7 @@ using StaticArrays
 
 @testset "Convolutions" begin
     @testset "1D" begin
-        using ClassicalDFT: conv1d_direct, conv1d_fft
+        using ClassicalDFT: conv_1d_direct, conv_1d_fft
 
         dz = 0.01
         L = 10
@@ -18,14 +18,14 @@ using StaticArrays
         g[zs.<R2] .= 1.0
         g[zs.≈R2] .= 0.5
 
-        @test all(conv1d_direct(f, g, dz) .≈ conv1d_fft(f, g, dz))
+        @test all(conv_1d_direct(f, g, dz) .≈ conv_1d_fft(f, g, dz))
     end
 
     @testset "spherical" begin
         R = 10
         dr = 0.01
         geom = SphericalGeometry(R, dr)
-        rs = coordinates(geom)
+        rs = geom.rs
 
         R1 = 1.0
         f = zero(rs)

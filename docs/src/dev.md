@@ -37,8 +37,9 @@ function dfexc_dρ(functional::LDAFunctional, ρ)
 end
 
 function ClassicalDFT.Fexc_func(functional::LDAFunctional)
-    integrate = integrate_func(geometry(functional))
-    integrand = zero(coordinates(geometry(functional)))
+    geom = geometry(functional)
+    integrate = integrate_func(geom)
+    integrand = zeros(coordinate_size(geom))
     function Fexc(ρ::AbstractArray, T::Real=1)
         integrand .= ρ .* fexc.(functional, ρ)
         integrate(integrand)
