@@ -5,7 +5,7 @@ using ClassicalDFT: ClassicalDFT, AbstractCallback, AbstractGeometry, CallbackAr
 
 function Plots.plot!(p::Plots.Plot, geom::AbstractGeometry, a::AbstractArray, args...; kwargs...)
     if length(coordinate_axes(geom)) == 1
-        plot!(p, coordinate_axes(geom)[1], a, xlabel=coordinate_labels(geom)[1], args...; kwargs...)
+        return plot!(p, coordinate_axes(geom)[1], a, xlabel=coordinate_labels(geom)[1], args...; kwargs...)
     end
     throw(ArgumentError("plot! not implemented for geometries with more than one coordinate axis"))
 end

@@ -121,6 +121,12 @@ struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},S,A⃗<:
     δn⃗_δρ::Dict{Int,A⃗}  # functional derivatives of vectorial weighted densities
 end
 
+function FMTWeights(geom::AbstractGeometry, σ::Real, args...)
+    # Convenience wrapper to force type promotion of σ.
+    # This avoids having to specify the type parameters in each of the specialized constructors below.
+    FMTWeights(geom, floattype(geom)(σ), args...)
+end
+
 function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
     # The following function constructs the Percus weights.
     # Note that the 1D Percus functional also follows the formal structure of FMT.
@@ -154,8 +160,9 @@ function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
-    δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    δn⃗_δρ = deepcopy(ω⃗)
+    map!(-, values(δn⃗_δρ))
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
@@ -164,7 +171,7 @@ function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
-    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:radial, kwargs...)
@@ -173,8 +180,9 @@ function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:ra
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
-    δn⃗_δρ = typeof(ω⃗)(a => -v for (a, v) in ω⃗)
-    FMTWeights(geom, floattype(geom)(σ), ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+    δn⃗_δρ = deepcopy(ω⃗)
+    map!(-, values(δn⃗_δρ))
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 geometry(weights::FMTWeights) = weights.geom

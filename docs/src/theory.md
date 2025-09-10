@@ -1,11 +1,11 @@
 # Theoretical background
 
-Classical density functional theory[^1][^2][^3] is based on the functional minimization of the grand potential ``\Omega([\rho], T)`` with respect to the density profile ``\rho(\vec{r})``,
+Classical density functional theory is a powerful framework for the description of inhomogeneous fluids,[^1][^2][^3] based on a variational principle of the grand potential ``\Omega([\rho], T)`` with respect to the density profile ``\rho(\vec{r})``,
 ```math
 \frac{\delta \Omega([\rho], T)}{\delta \rho(\vec{r})} = 0.
 ```
 
-Writing out external, ideal and excess contributions of ``\Omega([\rho], T)`` and evaluating the functional derivative yields the Euler-Lagrange equation of classical DFT,
+Writing out external, ideal and excess contributions of ``\Omega([\rho], T)`` and evaluating the functional minimization yields the Euler-Lagrange equation
 ```math
 \rho(\vec{r}) = \exp\left(- \beta (V_\mathrm{ext}(\vec{r}) - \mu) + c_1(\vec{r}; [\rho], T) \right),
 ```

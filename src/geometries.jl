@@ -11,7 +11,23 @@ function init_array(f::AbstractArray, geom::AbstractGeometry)
     floattype(geom).(f)
 end
 
-init_array(f::Function, geom::AbstractGeometry) = floattype(geom).(f.(coordinate_mesh(geom)))
+function init_array(f::Function, geom::AbstractGeometry)
+    # Convenience wrapper for geometries with only one coordinate axis.
+    # This handles functions which expect the single coordinate as a scalar argument (rather than as a SVector{1}).
+    function f_maybe_scalar(r⃗)
+        try
+            result = f(r⃗)
+            if result <: Real
+                return result
+            end
+            return result[1]
+        catch
+            return f(r⃗[1])
+        end
+    end
+    f_wrapped = length(coordinate_axes(geom)) == 1 ? f_maybe_scalar : f
+    floattype(geom).(f_wrapped.(coordinate_mesh(geom)))
+end
 
 """
     total_dims(geom::AbstractGeometry)
