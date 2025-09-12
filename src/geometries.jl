@@ -20,9 +20,9 @@ function init_array(f::Function, geom::AbstractGeometry)
             if result <: Real
                 return result
             end
-            return result[1]
+            return only(result)
         catch
-            return f(r⃗[1])
+            return f(only(r⃗))
         end
     end
     f_wrapped = length(coordinate_axes(geom)) == 1 ? f_maybe_scalar : f
@@ -161,8 +161,7 @@ function integrate_func(geom::OneDimensionalGeometry)
 end
 
 function conv_func(geom::OneDimensionalGeometry; mode=:fft)
-    xs = copy(geom.xs)
-    convplan = mode == :fft ? Convplan(xs) : nothing
+    convplan = mode == :fft ? Convplan(geom.xs) : nothing
     (f, g) -> conv_1d(f, g, geom.dx; mode, convplan)
 end
 
@@ -191,13 +190,13 @@ struct ThreeDimensionalGeometry{T} <: AbstractGeometry{T}
     dr⃗::SVector{3,T}
     boundary::Symbol
     function ThreeDimensionalGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
-        L⃗, dr⃗ = promote(SVector(L⃗), SVector(dr⃗))
         dim = 3
-        length(L⃗) == length(dr⃗) && length(L⃗) == dim || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == 3"))
+        L⃗, dr⃗ = promote(SVector{dim}(L⃗), SVector{dim}(dr⃗))
+        length(L⃗) == length(dr⃗) && length(L⃗) == dim || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == $dim"))
         boundaries = [:periodic, :walls]
         boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
         all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:dim]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
-        rs = (dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:dim)
+        rs = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:dim)...)
         new{eltype(L⃗)}(L⃗, rs, dr⃗, boundary)
     end
 end
@@ -210,7 +209,7 @@ function integrate_func(geom::ThreeDimensionalGeometry)
     f -> prod(geom.dr⃗) * sum(f)
 end
 
-function conv_func(geom::ThreeDimensionalGeometry; _...)
+function conv_func(geom::ThreeDimensionalGeometry)
     convplan = Convplan(coordinate_mesh(geom))
     (f, g) -> conv_nd(f, g, geom.dr⃗; convplan)
 end
@@ -218,7 +217,7 @@ end
 isboundary(geom::ThreeDimensionalGeometry, r⃗::SVector{3}) = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
 
 function ensure_padding!(geom::ThreeDimensionalGeometry, pad::Real)
-    if all([abs(rsd) >= pad for rsd in geom.rs]) || geom.boundary == :periodic
+    if all([abs(rsd[1]) >= pad for rsd in geom.rs]) || geom.boundary == :periodic
         return
     end
     for d in 1:length(geom.rs)
@@ -257,8 +256,7 @@ function integrate_func(geom::PlanarGeometry)
 end
 
 function conv_func(geom::PlanarGeometry; mode=:fft)
-    zs = copy(geom.zs)
-    convplan = mode == :fft ? Convplan(zs) : nothing
+    convplan = mode == :fft ? Convplan(geom.zs) : nothing
     (f, g) -> conv_1d(f, g, geom.dz; mode, convplan)
 end
 
@@ -321,25 +319,21 @@ coordinate_axes(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = (ge
 coordinate_labels(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = ("r",)
 
 function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
-    rs = copy(geom.rs)
-    rssquared = rs .* rs
-    f -> 4π * geom.dr * sum(f .* rssquared)
+    f -> 4π * geom.dr * sum(f .* geom.rs .^ 2)
 end
 
 isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
-function conv_func(geom::SphericalGeometry; _...)
-    rs = copy(geom.rs)
+function conv_func(geom::SphericalGeometry)
     # TODO: convplan
-    (f, g) -> conv_spherical(f, g, rs)
+    (f, g) -> conv_spherical(f, g, geom.rs)
 end
 
 function conv_func(geom::SphericalShellGeometry; mode=:fft)
-    rs = copy(geom.rs)
-    convplan = mode == :fft ? Convplan(rs) : nothing
-    (f, g) -> conv_spherical_shell(f, g, rs; mode, convplan)
+    convplan = mode == :fft ? Convplan(geom.rs) : nothing
+    (f, g) -> conv_spherical_shell(f, g, geom.rs; mode, convplan)
 end
 
 function ensure_padding!(geom::SphericalGeometry, pad::Real)

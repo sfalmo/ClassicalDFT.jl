@@ -9,7 +9,15 @@ function fill_lindep!(s, v⃗, R)
     s, v⃗
 end
 
-function _get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5; _...)
+"""
+    weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5)
+
+Construct the projected scalar and vectorial weight functions for the uniaxial grid `zs` with discretization interval `dr`.
+"""
+function weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real, R::Real=0.5)
+    isinteger(R / dz) || @warn "non-optimal grid spacing $dz for R=$R"
+    zs = zs .- zs[1]
+    zs[end] >= 2 * R || throw(ArgumentError("zs is not large enough to construct weight functions with R=$R"))
     ω̄ = Dict{Int,Vector{eltype(zs)}}()
     ω̄⃗ = Dict{Int,Vector{SVector{1,eltype(zs)}}}()
     ω̄_funcs = Dict(
@@ -34,15 +42,20 @@ function _get_weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5
     return ω̄, ω̄⃗
 end
 
-function _get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; p_lanczos::Real=1.0, _...)
-    ω̃ = Dict{Int,Vector{eltype(rs)}}()
-    iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
-    ks = ks_spherical(rs)
-    lanczos = sinc.(ks ./ ks[end]) .^ p_lanczos
-    ω̃[2] = 4π * R^2 * sinc.(2 * ks * R) .* lanczos
-    ω̃[3] = -2/π * R^2 * cosc.(2 * ks * R) ./ ks .* lanczos
+"""
+    weight_functions_Fourier(k⃗s::AbstractArray{<:SVector}, R::Real=0.5; p_lanczos::Real=1)
+
+Construct the scalar and vectorial weight functions in Fourier space for the given ``\vec{k}``-coordinate mesh `k⃗s`.
+"""
+function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) where {D,T<:Real,Vec<:SVector{D,T},A⃗<:AbstractArray{Vec}}
+    lanczos = [prod(sinc.(k⃗ ./ k⃗s[end])) .^ p_lanczos for k⃗ in k⃗s]
+    ks = norm.(k⃗s)
+    ω̃ = Dict{Int,typeof(ks)}()
+    iω̃⃗ = Dict{Int,typeof(k⃗s)}()
+    ω̃[2] = 4π * R^2 .* sinc.(2 * R .* ks) .* lanczos
+    ω̃[3] = -2/π * R^2 .* cosc.(2 * R .* ks) ./ ks .* lanczos
     ω̃[3][1] = 4π * R^3 / 3
-    iω̃⃗[2] = reinterpret(eltype(valtype(iω̃⃗)), ks .* ω̃[3])
+    iω̃⃗[2] = k⃗s .* ω̃[3]
     ω̃[0] = deepcopy(ω̃[2])
     ω̃[1] = deepcopy(ω̃[2])
     iω̃⃗[1] = deepcopy(iω̃⃗[2])
@@ -51,60 +64,59 @@ function _get_weight_functions_Fourier(rs::AbstractVector{<:Real}, R::Real=0.5; 
 end
 
 """
-    get_weight_functions(option, coords::AbstractVector{<:Real}, dr::Real, R::Real=0.5)
+    weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0.5; weight_construction=:from_Fourier, kwargs...)
 
-Construct the scalar and vectorial weight functions for the given (radial or planar) uniaxial grid `coords` with discretization interval `dr`.
-`option` can be:
-  - `:projected`: return the projected weight functions `ω̄, ω̄⃗`.
-  - `:Fourier_from_projected`: return the weight functions `ω̃, iω̃⃗` in Fourier space constructed from `ω̄, ω̄⃗` using the projection-slice theorem.
-  - `:Fourier`: return the weight functions `ω̃, iω̃⃗` via analytic evaluation in Fourier space.
-  - `:radial_from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
-  - `:radial`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated analytically in Fourier space.
+Construct the scalar and vectorial weight functions for the given radial grid `rs` with discretization interval `dr`.
+`weight_construction` can be:
+  - `:from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
+  - `:from_Fourier`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated analytically in Fourier space.
+
+`kwargs` are forwarded to the low-level functions [`weight_functions_projected`](@ref) or [`weight_functions_Fourier`](@ref) which evaluate the weight functions.
 """
-function get_weight_functions(option, coords::AbstractVector{<:Real}, dr::Real, R::Real=0.5; kwargs...)
-    rs = copy(coords)
-    zs = rs .- rs[1]
+function weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0.5; weight_construction=:from_Fourier, kwargs...)
     isinteger(R / dr) || @warn "non-optimal grid spacing $dr for R=$R"
-    if option != :projected
-        zs = vcat(zs, zs .+ zs[end] .+ dr)
-    end
-    if option ∈ [:projected, :Fourier_from_projected, :radial_from_projected]
-        ω̄, ω̄⃗ = _get_weight_functions_projected(zs, R; kwargs...)
-        if option == :projected
-            return ω̄, ω̄⃗
-        end
-    end
-    if option ∈ [:Fourier_from_projected, :radial_from_projected]
-        ω̃ = Dict{Int,Vector{eltype(rs)}}()
-        iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    rs[end] >= R || throw(ArgumentError("rs is not large enough to construct weight functions with R=$R"))
+    ω̃ = Dict{Int,Vector{eltype(rs)}}()
+    iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    if weight_construction == :from_projected
+        zs = vcat(rs, rs .+ rs[end] .+ dr)
+        ω̄, ω̄⃗ = weight_functions_projected(zs, R; kwargs...)
         for a in keys(ω̄)
             ω̃[a] = real(rfft(ω̄[a])) * dr
         end
         for a in keys(ω̄⃗)
-            iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(zs), ω̄⃗[a])))) * dr
+            iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(rs), ω̄⃗[a])))) * dr
         end
-        if option == :Fourier_from_projected
-            return ω̃, iω̃⃗
-        end
+    elseif weight_construction == :from_Fourier
+        ks = ks_spherical(rs)
+        ω̃, iω̃⃗ = weight_functions_Fourier(reinterpret(SVector{1,eltype(ks)}, ks), R; kwargs...)
+    else
+        throw(ArgumentError("unknown option $weight_construction"))
     end
-    if option ∈ [:Fourier, :radial]
-        ω̃, iω̃⃗ = _get_weight_functions_Fourier(rs, R; kwargs...)
-        if option == :Fourier
-            return ω̃, iω̃⃗
-        end
+    ω = Dict{Int,Vector{eltype(rs)}}()
+    ω⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    for a in keys(ω̃)
+        ω[a] = ifft_spherical(ω̃[a], rs)
     end
-    if option ∈ [:radial, :radial_from_projected]
-        ω = Dict{Int,Vector{eltype(rs)}}()
-        ω⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
-        for a in keys(ω̃)
-            ω[a] = ifft_spherical(ω̃[a], rs)
-        end
-        for a in keys(iω̃⃗)
-            ω⃗[a] = ifft_spherical(iω̃⃗[a], rs)
-        end
-        return ω, ω⃗
+    for a in keys(iω̃⃗)
+        ω⃗[a] = ifft_spherical(iω̃⃗[a], rs)
     end
-    throw(ArgumentError("unknown option $option"))
+    return ω, ω⃗
+end
+
+function weight_functions_Cartesian(rs::NTuple{D,<:AbstractVector{T}}, R::Real=0.5, kwargs...) where {D,T<:Real}
+    all([rsd[end] >= R for rsd in rs]) || throw(ArgumentError("the system is not large enough to construct weight functions with R=$R"))
+    k⃗s = collect(k⃗s_Cartesian(rs))
+    ω̃, iω̃⃗ = weight_functions_Fourier(k⃗s, R; kwargs...)
+    ω = typeof(ω̃)()
+    ω⃗ = typeof(iω̃⃗)()
+    for a in keys(ω̃)
+        ω[a] = ifft_Cartesian(ω̃[a], rs)
+    end
+    for a in keys(iω̃⃗)
+        ω⃗[a] = ifft_Cartesian(map(v -> complex.(0, v), iω̃⃗[a]), rs)
+    end
+    return ω, ω⃗
 end
 
 """
@@ -156,7 +168,7 @@ function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
 end
 
 function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
-    ω, ω⃗ = get_weight_functions(:projected, geom.zs, geom.dz, σ / 2; kwargs...)
+    ω, ω⃗ = weight_functions_projected(geom.zs, geom.dz, σ / 2)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
@@ -166,7 +178,7 @@ function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
 end
 
 function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
-    ω, ω⃗ = get_weight_functions(:projected, geom.rs, geom.dr, σ / 2; kwargs...)
+    ω, ω⃗ = weight_functions_projected(geom.rs, geom.dr, σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
@@ -174,9 +186,19 @@ function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
     FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:radial, kwargs...)
+function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:from_Fourier, kwargs...)
     weight_construction ∈ [:radial, :radial_from_projected] || throw(ArgumentError("weight_construction must be ∈ [:radial, :radial_from_projected]"))
-    ω, ω⃗ = get_weight_functions(weight_construction, geom.rs, geom.dr, σ / 2; kwargs...)
+    ω, ω⃗ = weight_functions_radial(geom.rs, geom.dr, σ / 2; weight_construction, kwargs...)
+    linindep_keys_scalar = [2, 3]
+    linindep_keys_vectorial = [2]
+    δn_δρ = deepcopy(ω)
+    δn⃗_δρ = deepcopy(ω⃗)
+    map!(-, values(δn⃗_δρ))
+    FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
+end
+
+function FMTWeights(geom::ThreeDimensionalGeometry; σ::Real=1, kwargs...)
+    ω, ω⃗ = weight_functions_Cartesian(coordinate_axes(geom), σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)

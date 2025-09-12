@@ -58,8 +58,7 @@ using Test
         for system in [HR, HS, LJ]
             for boundary in [:walls, :periodic]
                 for σ in [1.0, 0.5]
-                    functional, ρ = system(boundary, σ)
-                    test_systems[(system, boundary, σ)] = (functional, ρ)
+                    test_systems[(system, boundary, σ)] = system(boundary, σ)
                 end
             end
         end
@@ -138,5 +137,10 @@ using Test
                 @test maximum(abs, ρ1 .* σ1^d .- ρ2 .* σ2^d) < atol
             end
         end
+    end
+
+    @testset "Geometries" begin
+        geom = ThreeDimensionalGeometry([5, 5, 10], [0.05, 0.05, 0.05])
+        functional = RosenfeldFunctional(geom)
     end
 end

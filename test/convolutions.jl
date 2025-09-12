@@ -10,15 +10,15 @@ using StaticArrays
         L = 10
         zs = dz/2:dz:L
         R1 = 1.0
-        f = zero(zs)
-        f[zs.<R1] .= 1.0
-        f[zs.≈R1] .= 0.5
+        fs = zero(zs)
+        fs[zs.<R1] .= 1.0
+        fs[zs.≈R1] .= 0.5
         R2 = 0.7
-        g = zero(zs)
-        g[zs.<R2] .= 1.0
-        g[zs.≈R2] .= 0.5
+        gs = zero(zs)
+        gs[zs.<R2] .= 1.0
+        gs[zs.≈R2] .= 0.5
 
-        @test all(conv_1d_direct(f, g, dz) .≈ conv_1d_fft(f, g, dz))
+        @test all(conv_1d_direct(fs, gs, dz) .≈ conv_1d_fft(fs, gs, dz))
     end
 
     @testset "spherical" begin
@@ -28,24 +28,24 @@ using StaticArrays
         rs = geom.rs
 
         R1 = 1.0
-        f = zero(rs)
-        f[rs.<R1] .= 1.0
-        f[rs.≈R1] .= 0.5
-        f⃗ = reinterpret(SVector{1,eltype(f)}, copy(f))
+        fs = zero(rs)
+        fs[rs.<R1] .= 1.0
+        fs[rs.≈R1] .= 0.5
+        f⃗s = reinterpret(SVector{1,eltype(fs)}, copy(fs))
 
         R2 = 0.7
-        g = zero(rs)
-        g[rs.<R2] .= 1.0
-        g[rs.≈R2] .= 0.5
+        gs = zero(rs)
+        gs[rs.<R2] .= 1.0
+        gs[rs.≈R2] .= 0.5
 
         @testset "forward-backward transform" begin
             using ClassicalDFT: fft_spherical, ifft_spherical
 
-            result = ifft_spherical(fft_spherical(f, rs), rs)
-            @test maximum(abs, result .- f) < 1e-14
+            result = ifft_spherical(fft_spherical(fs, rs), rs)
+            @test maximum(abs, result .- fs) < 1e-14
 
-            result = ifft_spherical(fft_spherical(f⃗, rs), rs)
-            diff = reinterpret(eltype(f), result .- f⃗)
+            result = ifft_spherical(fft_spherical(f⃗s, rs), rs)
+            diff = reinterpret(eltype(fs), result .- f⃗s)
             @test maximum(abs, diff[rs.<0.1]) < 1e-2
             @test maximum(abs, diff[rs.>0.1 .&& rs.<1.0]) < 1e-5
             @test maximum(abs, diff[rs.>1.0]) < 1e-7
@@ -66,7 +66,7 @@ using StaticArrays
             end
 
             reference = sphere_intersection.(rs; R1, R2)
-            result = conv_func(geom)(f, g)
+            result = conv_func(geom)(fs, gs)
             diff = reference .- result
             @test maximum(abs, diff) < 1e-4
         end
@@ -74,23 +74,23 @@ using StaticArrays
 
     @testset "spherical shell" begin
         using LinearAlgebra
-        using ClassicalDFT: get_weight_functions, conv_spherical, conv_spherical_shell
+        using ClassicalDFT: weight_functions_radial, weight_functions_projected, conv_spherical, conv_spherical_shell
 
         dr = 0.01
         R = 10
         rs = dr/2:dr:R
 
-        f = zero(rs)
-        f[rs.<4.5] .= 1.0
-        f[rs.<1.3] .= 0.0
+        fs = zero(rs)
+        fs[rs.<4.5] .= 1.0
+        fs[rs.<1.3] .= 0.0
 
-        ω, ω⃗ = get_weight_functions(:radial_from_projected, rs, dr)
-        ω̄, ω̄⃗ = get_weight_functions(:projected, rs, dr)
+        ω, ω⃗ = weight_functions_radial(rs, dr; weight_construction=:from_projected)
+        ω̄, ω̄⃗ = weight_functions_projected(rs, dr)
 
-        @test maximum(abs, conv_spherical(f, ω[2], rs) .- conv_spherical_shell(f, ω̄[2], rs)) < 1e-13
+        @test maximum(abs, conv_spherical(fs, ω[2], rs) .- conv_spherical_shell(fs, ω̄[2], rs)) < 1e-13
         # some numerical inaccuracies are expected for the vectorial cases, the following are heuristic bounds
-        @test maximum(norm, conv_spherical(f, ω⃗[2], rs) .- conv_spherical_shell(f, ω̄⃗[2], rs)) < 0.0002
-        f⃗ = reinterpret(SVector{1,eltype(f)}, f)
-        @test maximum(norm, conv_spherical(f⃗, ω⃗[2], rs) .- conv_spherical_shell(f⃗, ω̄⃗[2], rs)) < 0.0001
+        @test maximum(norm, conv_spherical(fs, ω⃗[2], rs) .- conv_spherical_shell(fs, ω̄⃗[2], rs)) < 0.0002
+        f⃗s = reinterpret(SVector{1,eltype(fs)}, fs)
+        @test maximum(norm, conv_spherical(f⃗s, ω⃗[2], rs) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 0.0001
     end
 end
