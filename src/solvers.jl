@@ -137,25 +137,26 @@ The function returns a NamedTuple with the following keys:
 
 # Arguments
 
-  - `Vext::Union{AbstractArray,Function}=r⃗ -> 0`: External potential which must be compatible with the underlying geometry of the functional
+  - `Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0`: External potential which must be compatible with the underlying geometry of the functional
   - `T::Real=1.0`: Temperature
-  - `μ::Union{Number,Missing}=missing`: Chemical potential
-  - `ρ̄::Union{Number,Missing}=missing`: Mean density
-  - `ρ_init::Union{AbstractArray,Function}=r⃗ -> 0`: Initial density profile
+  - `μ::Union{<:Real,Missing}=missing`: Chemical potential
+  - `ρ̄::Union{<:Real,Missing}=missing`: Mean density
+  - `ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0`: Initial density profile
   - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
   - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
-  - `maxiter::Integer=10000`: Maximum number of iterations
-  - `callbacks::Vector{<:AbstractCallback}=AbstractCallback[]`: Callbacks that are invoked in each iteration
+  - `maxiter::Int=10000`: Maximum number of iterations
+  - `callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{AbstractArray,Function}=r⃗ -> 0, T::Real=1.0, μ::Union{Number,Missing}=missing, ρ̄::Union{Number,Missing}=missing, ρ_init::Union{AbstractArray,Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Integer=10000, callbacks::Vector{<:AbstractCallback}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0, T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=AbstractCallback[])
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
     if !ismissing(μ) && !ismissing(ρ̄)
         error("specify only one of μ or ρ̄")
     end
+    callbacks = tuple(callbacks...)
     geom = geometry(functional)
     Vext = init_array(Vext, geom)
     ρ = init_array(ρ_init, geom)
@@ -197,21 +198,21 @@ function iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solve
         ρ̄ = integrate(ρ) / V
         # Run callbacks
         if !isempty(callbacks)
-            callback_args = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)
+            callback_args = CallbackArgs(; functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)
             foreach(callback -> callback(callback_args), callbacks)
         end
         # Check termination conditions (convergence, divergence, maximum number of iterations)
         if ΔρELabsmax < tol
-            @info "converged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax) < $(tol))"
+            @info "converged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax < $tol)"
             converged = true
             break
         end
         if !isfinite(ΔρELabsmax)
-            @error "diverged after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
+            @error "diverged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax, tol=$tol)"
             break
         end
         if iteration >= maxiter
-            @warn "did not converge after $(iteration) iterations (‖ΔρEL‖ = $(ΔρELabsmax), tol=$(tol))"
+            @warn "did not converge after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax, tol=$tol)"
             break
         end
         # Update density profile
@@ -219,5 +220,5 @@ function iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solve
         clamp!(ρ, 0, Inf)
         iteration += 1
     end
-    return (; ρ, converged, iteration, ΔρELabsmax, functional, solver, T, Vext, μ, ρ̄)
+    return (; ρ, converged, iteration, ΔρELabsmax, functional, solver, T, μ, ρ̄, Vext)
 end

@@ -9,18 +9,18 @@ where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribut
 
 See also [`LennardJonesMeanFieldFunctional`](@ref).
 """
-struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
+struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Kind,A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
     geom::Geom
     σ::T
     ϕ_att::A
-    function MeanFieldFunctional{T,Geom}(geom::Geom; σ::Real, ϕ_att_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T}}
-        ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ
+    function MeanFieldFunctional{T,Geom,Kind}(geom::Geom; σ::Real, ϕ_att_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T},Kind}
+        ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ_att_func
         rs = coordinate_axes(geom)[1]
         # the following assumes dims(rs) == 1 at the moment
         rs = rs .- rs[1]
         ϕ_att = floattype(geom).(ϕ_att_func.(rs))
         ϕ_att[2:end] += reverse(ϕ_att)[1:end-1]
-        new{T,Geom,typeof(ϕ_att)}(geom, σ, ϕ_att)
+        new{T,Geom,Kind,typeof(ϕ_att)}(geom, σ, ϕ_att)
     end
 end
 
@@ -43,7 +43,7 @@ function c1_func(functional::MeanFieldFunctional)
     end
 end
 
-const LennardJonesMeanFieldFunctional = MeanFieldFunctional
+const LennardJonesMeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T}} = MeanFieldFunctional{T,Geom,:LennardJones}
 
 """
     LennardJonesMeanFieldFunctional(geom::AbstractGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
@@ -59,7 +59,7 @@ The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
     Be aware that `rcut` is interpreted as an absolute value rather than relative to the given particle size.
     You might want to multiply by `σ` to recover the intended behavior.
 """
-function LennardJonesMeanFieldFunctional(geom::OneDimensionalGeometry; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
+function LennardJonesMeanFieldFunctional(geom::CartesianGeometry{1}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
     function ϕ_LJ_att(r; σ, ϵ, rcut)
         r /= σ
         rcut /= σ

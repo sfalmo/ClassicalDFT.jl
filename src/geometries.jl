@@ -3,8 +3,16 @@
 
 Return the type used for floating-point data and calculations.
 """
-floattype(::Type{<:AbstractGeometry{T}}) where {T} = T
+floattype(::Type{<:AbstractGeometry{T}}) where {T<:Real} = T
 floattype(geom::AbstractGeometry) = floattype(typeof(geom))
+
+"""
+    total_dims(geom::AbstractGeometry)
+
+Return the number of dimensions of the underlying geometry.
+"""
+total_dims(::Type{<:AbstractGeometry{T,D}}) where {T<:Real,D} = D
+total_dims(geom::AbstractGeometry{T,D}) where {T<:Real,D} = total_dims(typeof(geom))
 
 function init_array(f::AbstractArray, geom::AbstractGeometry)
     size(f) == coordinate_size(geom) || throw(ArgumentError("array must match the coordinate size of the geometry"))
@@ -28,13 +36,6 @@ function init_array(f::Function, geom::AbstractGeometry)
     f_wrapped = length(coordinate_axes(geom)) == 1 ? f_maybe_scalar : f
     floattype(geom).(f_wrapped.(coordinate_mesh(geom)))
 end
-
-"""
-    total_dims(geom::AbstractGeometry)
-
-Return the number of dimensions of the underlying geometry.
-"""
-total_dims(geom::AbstractGeometry)
 
 """
     coordinate_axes(geom::AbstractGeometry)
@@ -68,7 +69,7 @@ end
 """
     coordinate_labels(geom::AbstractGeometry)
 
-Return an array with the coordinate labels of `geom`.
+Return a tuple with the coordinate labels of `geom`.
 """
 coordinate_labels(geom::AbstractGeometry)
 
@@ -126,103 +127,93 @@ function volume(geom::AbstractGeometry)
     integrate_func(geom)(a)
 end
 
-"""
-    OneDimensionalGeometry(L::Real, dx::Real; boundary=:periodic)
+struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
+    L⃗::SVector{D,T}
+    dr⃗::SVector{D,T}
+    rs::NTuple{D,Vector{T}}
+    boundary::NTuple{D,Symbol}
+    """
+        CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic)
 
-Construct a one-dimensional coordinate system with length `L`, discretization `dx` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
-
-!!! note
-    This constructs a truly one-dimensional system.
-    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
-"""
-struct OneDimensionalGeometry{T} <: AbstractGeometry{T}
-    L::T
-    xs::Vector{T}
-    dx::T
-    boundary::Symbol
-    function OneDimensionalGeometry(L::Real, dx::Real; boundary=:periodic)
-        L, dx = promote(L, dx)
-        boundaries = [:periodic, :walls]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        isinteger(1 / dx) && isinteger(L / dx) || throw(ArgumentError("dx must comply with the unit length and L"))
-        xs = dx/2:dx:L
-        new{typeof(L)}(L, xs, dx, boundary)
+    Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary`.
+    If `boundary <: Symbol`, the given boundary condition applies along all axes, otherwise the elements of `boundary` are assigned to each axes individually.
+    """
+    function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic) where {D}
+        L⃗, dr⃗ = promote(L⃗, dr⃗)
+        if boundary isa Symbol
+            boundary = fill(boundary, D)
+        end
+        boundary = tuple(boundary...)
+        length(boundary) == D || throw(ArgumentError("length(boundary) must == $D"))
+        allowed_boundaries = [:periodic, :walls]
+        all([boundary[d] ∈ allowed_boundaries for d in 1:D]) || throw(ArgumentError("elements of boundary must be ∈ $allowed_boundaries"))
+        all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:D]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
+        rs = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
+        new{D,eltype(L⃗)}(L⃗, dr⃗, rs, boundary)
     end
-end
+    """
+        CartesianGeometry{D}(L⃗::AbstractVector, dr::Real; boundary=:periodic)
 
-total_dims(geom::OneDimensionalGeometry) = 1
-
-coordinate_axes(geom::OneDimensionalGeometry) = (geom.xs,)
-
-coordinate_labels(geom::OneDimensionalGeometry) = ("x",)
-
-function integrate_func(geom::OneDimensionalGeometry)
-    f -> geom.dx * sum(f)
-end
-
-function conv_func(geom::OneDimensionalGeometry; mode=:fft)
-    convplan = mode == :fft ? Convplan(geom.xs) : nothing
-    (f, g) -> conv_1d(f, g, geom.dx; mode, convplan)
-end
-
-isboundary(geom::OneDimensionalGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
-
-function ensure_padding!(geom::OneDimensionalGeometry, pad::Real)
-    if abs(geom.xs[1]) >= pad || geom.boundary == :periodic
-        return
-    end
-    dx = geom.dx
-    empty!(geom.xs)
-    append!(geom.xs, -pad+dx/2:dx:geom.L+pad)
+    Construct a `D`-dimensional Cartesian coordinate system with box size `L` and discretization `dr` along all axes.
+    """
+    CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic) where {D} = CartesianGeometry{D}(SVector{D}(L), SVector{D}(dr); boundary)
 end
 
 """
-    ThreeDimensionalGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
+    CartesianGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
 
-Construct a one-dimensional coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+Construct a Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+The dimension is determined from `length(L⃗)`, which must match `length(dr⃗)`.
 
 !!! note
     For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
 """
-struct ThreeDimensionalGeometry{T} <: AbstractGeometry{T}
-    L⃗::SVector{3,T}
-    rs::NTuple{3,Vector{T}}
-    dr⃗::SVector{3,T}
-    boundary::Symbol
-    function ThreeDimensionalGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
-        dim = 3
-        L⃗, dr⃗ = promote(SVector{dim}(L⃗), SVector{dim}(dr⃗))
-        length(L⃗) == length(dr⃗) && length(L⃗) == dim || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == $dim"))
-        boundaries = [:periodic, :walls]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
-        all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:dim]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
-        rs = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:dim)...)
-        new{eltype(L⃗)}(L⃗, rs, dr⃗, boundary)
-    end
+function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
+    D = length(L⃗)
+    length(L⃗) == length(dr⃗) && length(L⃗) == D || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == $D"))
+    CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(dr⃗); boundary)
 end
 
-coordinate_axes(geom::ThreeDimensionalGeometry) = geom.rs
+"""
+    CartesianGeometry(L⃗::AbstractVector, dr::Real; boundary=:periodic)
 
-coordinate_labels(geom::ThreeDimensionalGeometry) = ("x", "y", "z")
+Construct a Cartesian coordinate system with box size `L⃗`, discretization `dr` along all axes and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+The dimension is determined from `length(L⃗)`.
+"""
+function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr::Real; boundary=:periodic)
+    D = length(L⃗)
+    CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(fill(dr, D)); boundary)
+end
 
-function integrate_func(geom::ThreeDimensionalGeometry)
+coordinate_axes(geom::CartesianGeometry) = geom.rs
+
+coordinate_labels(geom::CartesianGeometry{1}) = ("x",)
+coordinate_labels(geom::CartesianGeometry{2}) = ("x", "y")
+coordinate_labels(geom::CartesianGeometry{3}) = ("x", "y", "z")
+
+function integrate_func(geom::CartesianGeometry)
     f -> prod(geom.dr⃗) * sum(f)
 end
 
-function conv_func(geom::ThreeDimensionalGeometry)
+function conv_func(geom::CartesianGeometry)
     convplan = Convplan(coordinate_mesh(geom))
     (f, g) -> conv_nd(f, g, geom.dr⃗; convplan)
 end
 
-isboundary(geom::ThreeDimensionalGeometry, r⃗::SVector{3}) = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
+function conv_func(geom::CartesianGeometry{1}; mode=:fft)
+    convplan = mode == :fft ? Convplan(geom.rs[1]) : nothing
+    (f, g) -> conv_1d(f, g, geom.dr⃗[1]; mode, convplan)
+end
 
-function ensure_padding!(geom::ThreeDimensionalGeometry, pad::Real)
-    if all([abs(rsd[1]) >= pad for rsd in geom.rs]) || geom.boundary == :periodic
-        return
-    end
-    for d in 1:length(geom.rs)
+isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
+
+function ensure_padding!(geom::CartesianGeometry{D}, pad::Real) where {D}
+    for d in 1:D
+        if abs(geom.rs[d][1]) >= pad || geom.boundary[d] == :periodic
+            continue
+        end
         empty!(geom.rs[d])
-        append!(geom.rs[d], [-pad+geom.dr⃗[d]/2:geom.dr⃗[d]:geom.L⃗[d] for d in 1:length(geom.rs)])
+        append!(geom.rs[d], -pad+geom.dr⃗[d]/2:geom.dr⃗[d]:geom.L⃗[d]+pad)
     end
 end
 
@@ -232,18 +223,18 @@ end
 Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
 All quantities are assumed to depend only on the coordinate ``z`` and to be translationally invariant along the lateral directions ``x`` and ``y``.
 """
-struct PlanarGeometry{T} <: AbstractGeometry{T}
+struct PlanarGeometry{T} <: AbstractGeometry{T,3}
     L::T
-    zs::Vector{T}
     dz::T
+    zs::Vector{T}
     boundary::Symbol
     function PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
         L, dz = promote(L, dz)
-        boundaries = [:periodic, :walls]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        allowed_boundaries = [:periodic, :walls]
+        boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dz) && isinteger(L / dz) || throw(ArgumentError("dz must comply with the unit length and L"))
         zs = dz/2:dz:L
-        new{typeof(L)}(L, zs, dz, boundary)
+        new{typeof(L)}(L, dz, zs, boundary)
     end
 end
 
@@ -277,18 +268,18 @@ end
 Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:wall`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
-struct SphericalGeometry{T} <: AbstractGeometry{T}
+struct SphericalGeometry{T} <: AbstractGeometry{T,3}
     R::T
-    rs::Vector{T}
     dr::T
+    rs::Vector{T}
     boundary::Symbol
     function SphericalGeometry(R::Real, dr::Real, boundary=:wall)
         R, dr = promote(R, dr)
-        boundaries = [:wall]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        allowed_boundaries = [:wall]
+        boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
         rs = dr/2:dr:R
-        new{typeof(R)}(R, rs, dr, boundary)
+        new{typeof(R)}(R, dr, rs, boundary)
     end
 end
 
@@ -298,19 +289,19 @@ end
 Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `R_inner` and outer radius `R_outer` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
-struct SphericalShellGeometry{T} <: AbstractGeometry{T}
+struct SphericalShellGeometry{T} <: AbstractGeometry{T,3}
     R_inner::T
     R_outer::T
-    rs::Vector{T}
     dr::T
+    rs::Vector{T}
     boundary::Symbol
     function SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:walls)
         R_inner, R_outer, dr = promote(R_inner, R_outer, dr)
-        boundaries = [:walls]
-        boundary ∈ boundaries || throw(ArgumentError("boundary must be ∈ $(boundaries)"))
+        allowed_boundaries = [:walls]
+        boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dr) || throw(ArgumentError("dr must comply with the unit length"))
         rs = R_inner+dr/2:dr:R_outer
-        new{typeof(R_inner)}(R_inner, R_outer, rs, dr, boundary)
+        new{typeof(R_inner)}(R_inner, R_outer, dr, rs, boundary)
     end
 end
 
@@ -354,7 +345,3 @@ function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
     empty!(geom.rs)
     append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
 end
-
-const ThreeDimensionalGeometries{T<:Real} = Union{<:ThreeDimensionalGeometry{T},<:PlanarGeometry{T},<:SphericalShellGeometry{T},<:SphericalShellGeometry{T}}
-
-total_dims(geom::ThreeDimensionalGeometries) = 3

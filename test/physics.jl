@@ -25,7 +25,7 @@ using Test
     function HR(boundary=:walls, σ=1.0)
         L = 20 * σ
         dx = 0.01 * σ
-        geom = OneDimensionalGeometry(L, dx; boundary)
+        geom = CartesianGeometry{1}(L, dx; boundary)
         functional = PercusFunctional(geom; σ)
         T, μ = 1.0, 2.0
         ρ = solve(functional; T, μ).ρ
@@ -58,6 +58,7 @@ using Test
         for system in [HR, HS, LJ]
             for boundary in [:walls, :periodic]
                 for σ in [1.0, 0.5]
+                    println("$system: boundary=$boundary, σ=$σ")
                     test_systems[(system, boundary, σ)] = system(boundary, σ)
                 end
             end
@@ -140,7 +141,58 @@ using Test
     end
 
     @testset "Geometries" begin
-        geom = ThreeDimensionalGeometry([5, 5, 10], [0.05, 0.05, 0.05])
-        functional = RosenfeldFunctional(geom)
+        @testset "spherical vs. spherical shell" begin
+            R_inner = 2
+            R_outer = 10
+            dr = 0.01
+            T, μ = 1.0, 3.0
+
+            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr)
+            functional_spherical_shell = RosenfeldFunctional(spherical_shell_geom)
+            println("SphericalShell")
+            ρ_spherical_shell = solve(functional_spherical_shell; T, μ).ρ
+
+            spherical_geom = SphericalGeometry(R_outer, dr)
+            Vext_solute(r) = r < R_inner ? Inf : 0
+            functional_spherical_projected = RosenfeldFunctional(spherical_geom; weight_construction=:from_projected)
+            functional_spherical_Fourier = RosenfeldFunctional(spherical_geom; weight_construction=:from_Fourier)
+            println("Spherical")
+            ρ_spherical_projected = solve(functional_spherical_projected; T, μ, Vext=Vext_solute).ρ
+            println("Spherical")
+            ρ_spherical_Fourier = solve(functional_spherical_Fourier; T, μ, Vext=Vext_solute).ρ
+
+            rs_spherical_shell = coordinate_axes(spherical_shell_geom)[1]
+            rs_spherical = coordinate_axes(spherical_geom)[1]
+            @test maximum(abs, ρ_spherical_projected[rs_spherical.>R_inner.&&rs_spherical.<R_outer] .- ρ_spherical_shell[rs_spherical_shell.>R_inner.&&rs_spherical_shell.<R_outer]) < 1e-6
+            @test maximum(abs, ρ_spherical_Fourier[rs_spherical.>R_inner.&&rs_spherical.<R_outer] .- ρ_spherical_shell[rs_spherical_shell.>R_inner.&&rs_spherical_shell.<R_outer]) < 2e-4
+        end
+
+        @testset "spherical shell vs. planar" begin
+            L = 10
+            dz = 0.01
+            T, μ = 1.0, 3.0
+
+            planar_geom = PlanarGeometry(L, dz; boundary=:walls)
+            functional_planar = RosenfeldFunctional(planar_geom)
+            println("Planar")
+            ρ_planar = solve(functional_planar; T, μ).ρ
+
+            R_inner = 1000
+            R_outer = R_inner + L
+            dr = dz
+            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr)
+            functional_spherical_shell = RosenfeldFunctional(spherical_shell_geom)
+            println("SphericalShell")
+            ρ_spherical_shell = solve(functional_spherical_shell; T, μ).ρ
+
+            # spherical shell geometry should recover planar geometry in the limit of large inner radius
+            # the following tolerance is heuristic
+            @test maximum(abs, ρ_planar .- ρ_spherical_shell) < 1e-3
+        end
+
+        @testset "3D vs. planar" begin
+            geom = CartesianGeometry([5, 5, 10], [0.05, 0.05, 0.05])
+            functional = RosenfeldFunctional(geom)
+        end
     end
 end

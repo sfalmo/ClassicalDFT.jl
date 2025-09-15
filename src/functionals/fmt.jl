@@ -10,9 +10,9 @@ function fill_lindep!(s, v⃗, R)
 end
 
 """
-    weight_functions_projected(zs::AbstractVector{<:Real}, R::Real=0.5)
+    weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real, R::Real=0.5)
 
-Construct the projected scalar and vectorial weight functions for the uniaxial grid `zs` with discretization interval `dr`.
+Construct the projected scalar and vectorial weight functions for the uniaxial grid `zs` with discretization interval `dz` and particle radius `R`.
 """
 function weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real, R::Real=0.5)
     isinteger(R / dz) || @warn "non-optimal grid spacing $dz for R=$R"
@@ -45,7 +45,7 @@ end
 """
     weight_functions_Fourier(k⃗s::AbstractArray{<:SVector}, R::Real=0.5; p_lanczos::Real=1)
 
-Construct the scalar and vectorial weight functions in Fourier space for the given ``\vec{k}``-coordinate mesh `k⃗s`.
+Construct the scalar and vectorial weight functions in Fourier space for the given ``\\vec{k}``-coordinate mesh `k⃗s` and particle radius `R`.
 """
 function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) where {D,T<:Real,Vec<:SVector{D,T},A⃗<:AbstractArray{Vec}}
     lanczos = [prod(sinc.(k⃗ ./ k⃗s[end])) .^ p_lanczos for k⃗ in k⃗s]
@@ -55,7 +55,7 @@ function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) w
     ω̃[2] = 4π * R^2 .* sinc.(2 * R .* ks) .* lanczos
     ω̃[3] = -2/π * R^2 .* cosc.(2 * R .* ks) ./ ks .* lanczos
     ω̃[3][1] = 4π * R^3 / 3
-    iω̃⃗[2] = k⃗s .* ω̃[3]
+    iω̃⃗[2] = 2π * k⃗s .* ω̃[3]
     ω̃[0] = deepcopy(ω̃[2])
     ω̃[1] = deepcopy(ω̃[2])
     iω̃⃗[1] = deepcopy(iω̃⃗[2])
@@ -66,7 +66,7 @@ end
 """
     weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0.5; weight_construction=:from_Fourier, kwargs...)
 
-Construct the scalar and vectorial weight functions for the given radial grid `rs` with discretization interval `dr`.
+Construct the scalar and vectorial weight functions for the given radial grid `rs` with discretization interval `dr` and particle radius `R`.
 `weight_construction` can be:
   - `:from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
   - `:from_Fourier`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated analytically in Fourier space.
@@ -75,6 +75,8 @@ Construct the scalar and vectorial weight functions for the given radial grid `r
 """
 function weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0.5; weight_construction=:from_Fourier, kwargs...)
     isinteger(R / dr) || @warn "non-optimal grid spacing $dr for R=$R"
+    allowed_weight_constructions = [:from_projected, :from_Fourier]
+    weight_construction ∈ allowed_weight_constructions || throw(ArgumentError("weight_construction must be ∈ $allowed_weight_constructions"))
     rs[end] >= R || throw(ArgumentError("rs is not large enough to construct weight functions with R=$R"))
     ω̃ = Dict{Int,Vector{eltype(rs)}}()
     iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
@@ -87,11 +89,11 @@ function weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0
         for a in keys(ω̄⃗)
             iω̃⃗[a] = reinterpret(eltype(valtype(iω̃⃗)), real(im * rfft(reinterpret(eltype(rs), ω̄⃗[a])))) * dr
         end
-    elseif weight_construction == :from_Fourier
-        ks = ks_spherical(rs)
-        ω̃, iω̃⃗ = weight_functions_Fourier(reinterpret(SVector{1,eltype(ks)}, ks), R; kwargs...)
-    else
-        throw(ArgumentError("unknown option $weight_construction"))
+    end
+    if weight_construction == :from_Fourier
+        ks = collect(ks_spherical(rs))
+        k⃗s = collect(reinterpret(SVector{1,eltype(ks)}, ks))
+        ω̃, iω̃⃗ = weight_functions_Fourier(k⃗s, R; kwargs...)
     end
     ω = Dict{Int,Vector{eltype(rs)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
@@ -111,7 +113,7 @@ function weight_functions_Cartesian(rs::NTuple{D,<:AbstractVector{T}}, R::Real=0
     ω = typeof(ω̃)()
     ω⃗ = typeof(iω̃⃗)()
     for a in keys(ω̃)
-        ω[a] = ifft_Cartesian(ω̃[a], rs)
+        ω[a] = ifft_Cartesian(map(s -> complex(s, 0), ω̃[a]), rs)
     end
     for a in keys(iω̃⃗)
         ω⃗[a] = ifft_Cartesian(map(v -> complex.(0, v), iω̃⃗[a]), rs)
@@ -139,14 +141,14 @@ function FMTWeights(geom::AbstractGeometry, σ::Real, args...)
     FMTWeights(geom, floattype(geom)(σ), args...)
 end
 
-function FMTWeights(geom::OneDimensionalGeometry; σ::Real=1)
+function FMTWeights(geom::CartesianGeometry{1}; σ::Real=1)
     # The following function constructs the Percus weights.
     # Note that the 1D Percus functional also follows the formal structure of FMT.
     σ = floattype(geom)(σ)
     R = σ / 2
-    xs = geom.xs .- geom.xs[1] # correct possible offset
-    dx = geom.dx
-    # The Dirac distribution in ω[2] is scary, so be on the safe side
+    xs = geom.rs[1] .- geom.rs[1][1] # correct possible offset
+    dx = geom.dr⃗[1]
+    # The Dirac distribution in ω[0] is scary, so be on the safe side
     isinteger(R / dx) || throw(ArgumentError("R must be divisible by dx"))
     ω = Dict{Int,Vector{floattype(geom)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
@@ -183,11 +185,13 @@ function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
     linindep_keys_vectorial = [2]
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
+    map!(-, values(δn⃗_δρ))
     FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
 function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:from_Fourier, kwargs...)
-    weight_construction ∈ [:radial, :radial_from_projected] || throw(ArgumentError("weight_construction must be ∈ [:radial, :radial_from_projected]"))
+    weight_constructions = [:from_Fourier, :from_projected]
+    weight_construction ∈ weight_constructions || throw(ArgumentError("weight_construction must be ∈ $weight_constructions"))
     ω, ω⃗ = weight_functions_radial(geom.rs, geom.dr, σ / 2; weight_construction, kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
@@ -197,7 +201,7 @@ function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:fr
     FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
 end
 
-function FMTWeights(geom::ThreeDimensionalGeometry; σ::Real=1, kwargs...)
+function FMTWeights(geom::CartesianGeometry{3}; σ::Real=1, kwargs...)
     ω, ω⃗ = weight_functions_Cartesian(coordinate_axes(geom), σ / 2; kwargs...)
     linindep_keys_scalar = [2, 3]
     linindep_keys_vectorial = [2]
@@ -223,7 +227,7 @@ function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Fun
 end
 
 # Make exception for Percus weights in 1D
-fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:OneDimensionalGeometry}) = s, v⃗
+fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:AbstractGeometry{<:Real,1}}) = s, v⃗
 
 fill_lindep!(s, v⃗, weights::FMTWeights) = fill_lindep!(s, v⃗, weights.σ / 2)
 
@@ -242,9 +246,9 @@ struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Kind,Weights<:FMTWeights{
     geom::Geom
     σ::T
     weights::Weights
-    function FMTFunctional{T,Geom,Kind}(geom::Geom; σ::Real=1) where {T<:Real,Geom<:AbstractGeometry{T},Kind}
+    function FMTFunctional{T,Geom,Kind}(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Kind}
         ensure_padding!(geom, σ)
-        weights = FMTWeights(geom; σ)
+        weights = FMTWeights(geom; σ, kwargs...)
         new{T,Geom,Kind,typeof(weights)}(geom, σ, weights)
     end
 end
@@ -313,14 +317,14 @@ end
 ∂Φ3asym_∂n3(n, n⃗, q=3) = @. n[2]^3 * (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^q / (12π * (1 - n[3])^3)
 ∂Φ3asym_∂n⃗2(n, n⃗, q=3) = @. -n[2]^3 * q * (1 - n⃗[2] ⋅ n⃗[2] / n[2]^2)^(q-1) * n⃗[2] / n[2]^2 / (12π * (1 - n[3])^2)
 
-const PercusFunctional{T<:Real,Geom<:OneDimensionalGeometry{T}} = FMTFunctional{T,Geom,:Percus}
+const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1}} = FMTFunctional{T,Geom,:Percus}
 
 """
-    PercusFunctional(geom::OneDimensionalGeometry; σ::Real=1)
+    PercusFunctional(geom::AbstractGeometry{<:Real,1}; σ::Real=1)
 
 Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976)] for hard rods with size `σ` in the one-dimensional geometry `geom`.
 """
-PercusFunctional(geom::OneDimensionalGeometry; σ::Real=1) = PercusFunctional{floattype(geom),typeof(geom)}(geom; σ)
+PercusFunctional(geom::AbstractGeometry{<:Real,1}; σ::Real=1, kwargs...) = PercusFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
     Φ .= Φ1(n, n⃗)
@@ -331,15 +335,15 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
     ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗)
 end
 
-const RosenfeldFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:Rosenfeld}
+const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:Rosenfeld}
 
 """
-    RosenfeldFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
+    RosenfeldFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
 
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
-RosenfeldFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ)
+RosenfeldFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
     Φ .= Φ1(n, n⃗) .+ Φ2(n, n⃗) .+ Φ3(n, n⃗)
@@ -354,14 +358,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n�
     ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:WhiteBear}
+const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBear}
 
 """
-    WhiteBearFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
+    WhiteBearFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
 
 Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
 
 f3(n3) = @. 2 * (n3 + (1 - n3)^2 * log(1 - n3)) / (3 * n3^2)
 df3_dn3(n3) = @. 2 * (n3 * (n3 - 2) - 2 * (1 - n3) * log(1 - n3)) / (3 * n3^3)
@@ -379,14 +383,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearFunctional, n, n�
     ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ f3(n[3]) .* ∂Φ3_∂n⃗2(n, n⃗)
 end
 
-const WhiteBearMkIIFunctional{T<:Real,Geom<:ThreeDimensionalGeometries{T}} = FMTFunctional{T,Geom,:WhiteBearMkII}
+const WhiteBearMkIIFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBearMkII}
 
 """
-    WhiteBearMkIIFunctional(geom::ThreeDimensionalGeometries; σ::Real=1)
+    WhiteBearMkIIFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
 
 Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearMkIIFunctional(geom::ThreeDimensionalGeometries; σ::Real=1) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ)
+WhiteBearMkIIFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
 
 ϕ2(n3, logresult) = @. (2 * n3 - n3^2 + 2 * (1 - n3) * logresult) / n3
 dϕ2_dn3(n3, logresult) = @. -(n3 * (2 + n3) + 2 * logresult) / n3^2

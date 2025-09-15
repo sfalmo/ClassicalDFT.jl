@@ -18,18 +18,19 @@ c_1(\vec{r}; [\rho], T) = - \beta \frac{\delta F_\mathrm{exc}([\rho], T)}{\delta
 which follows from functional differentiation of the excess Helmholtz free energy functional ``F_\mathrm{exc}([\rho], T)``.
 Therefore, ``c_1(\vec{r}; [\rho], T)`` is itself a functional of the density profile.
 
-For practically all types of interacting particles, only approximate forms of ``c_1(\vec{r}; [\rho], T)`` (or equivalently of its generating functional ``F_\mathrm{exc}([\rho], T)``) are known.
+For practically all types of interacting fluids, only approximate forms of ``c_1(\vec{r}; [\rho], T)`` (or equivalently of its generating functional ``F_\mathrm{exc}([\rho], T)``) are known.
 A well-studied system is the hard-sphere fluid, for which highly accurate approximations of ``F_\mathrm{exc}[\rho]`` can be constructed using fundamental measure theory (FMT).[^4]
 The hard-rod fluid in one dimension is one of the few exactly solvable models, for which the excess free energy functional has first been derived by Percus.[^5]
 Interparticle attraction is commonly incorporated via a mean-field contribution to the functional, which can account for arising phase transitions.
 
 With some (approximate) functional ``c_1(\vec{r}; [\rho], T)`` at hand, the Euler-Lagrange equation can be solved self-consistently for the equilibrium density profile ``\rho(\vec{r})``.
-A very simple numerical scheme is Picard iteration with mixing, where the density profile is updated until convergence according to
+A very simple numerical scheme is Picard iteration with mixing:
+The density profile is updated until convergence according to
 ```math
 \rho(\vec{r}) \leftarrow (1 - \alpha) \rho(\vec{r}) + \alpha \rho_\mathrm{EL}(\vec{r}),
 ```
 where ``\rho_\mathrm{EL}(\vec{r})`` is the right hand side of the Euler-Lagrange equation evaluated with the current density profile and ``0 < \alpha < 1`` is a mixing parameter.
-Convergence is typically declared if ``\Vert \Delta \rho_\mathrm{EL}(\vec{r}) \Vert_\infty`` is lower than some predefined threshold, whereby ``\Delta \rho_\mathrm{EL}(\vec{r}) = \rho(\vec{r}) - \rho_\mathrm{EL}(\vec{r})``.
+Convergence is typically declared if ``\Vert \Delta \rho_\mathrm{EL}(\vec{r}) \Vert_\infty`` becomes smaller than some predefined threshold, whereby ``\Delta \rho_\mathrm{EL}(\vec{r}) = \rho(\vec{r}) - \rho_\mathrm{EL}(\vec{r})``.
 
 
 [^1]: R. Evans, [Adv. Phys. **28**, 143](https://doi.org/10.1080/00018737900101365) (1979).

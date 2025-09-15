@@ -7,6 +7,9 @@ For this, one needs to specify the [geometry](@ref Geometries) of the problem, t
 In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and are translationally invariant along the ``x`` and ``y`` directions, and we choose implicit hard walls at the boundaries with `boundary=:walls`.
 To describe a confined hard-sphere fluid, a [`RosenfeldFunctional`](@ref) is constructed in this geometry, the external potential `Vext` within the box is set to zero, and typical values for temperature `T` and the chemical potential `μ` are chosen.
 
+We can pass this setup to the [`solve`](@ref) function, which performs the self-consistent iteration.
+The result is a `NamedTuple` containing the equilibrium density profile `ρ` as a numerical array if the iteration has converged.
+
 ```julia
 L = 10
 dz = 0.01
@@ -14,11 +17,6 @@ geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFunctional(geom)
 Vext(z) = 0
 T, μ = 1.0, 3.0
-```
-
-We can pass this setup to the [`solve`](@ref) function, which performs the self-consistent iteration and returns a NamedTuple containing the resulting equilibrium density profile `ρ` as a numerical array.
-
-```julia
 result = solve(functional; Vext, T, μ)
 ρ = result.converged ? result.ρ : error("no equilibrium density profile found")
 ```

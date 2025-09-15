@@ -42,6 +42,16 @@ Pages = ["types.jl"]
 
 ## Convolutions
 
+!!! warning
+    A convolution plan can be provided in the keyword argument `convplan` for preallocating and reusing buffers and managing FFT plans.
+    For performance reasons, the convolution functions generally return a *reference* to a buffer in `convplan`, which contains the result of the respective convolution.
+    Binding the returned reference to a variable and mutating this variable later on might hence cause unexpected behavior, in particular if the convolution function is called again with the same `convplan` instance.
+    Issues are avoided by broadcasting the result into a preallocated array:
+    ```julia
+    result = similar(fs)
+    result .= conv_1d_fft(fs, gs, dx; convplan)
+    ```
+
 ```@autodocs
 Modules = [ClassicalDFT]
 Public = false

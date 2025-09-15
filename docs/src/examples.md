@@ -2,7 +2,7 @@
 
 ## Hard rods fluid
 
-Hard rods in 1D can be solved exactly using the [`PercusFunctional`](@ref).
+Hard rods in 1D can be solved exactly (up to numerical accuracy) using the [`PercusFunctional`](@ref).
 
 ```@example
 using Plots
@@ -10,7 +10,7 @@ using ClassicalDFT
 
 L = 10
 dx = 0.01
-geom = OneDimensionalGeometry(L, dx; boundary=:walls)
+geom = CartesianGeometry{1}(L, dx; boundary=:walls)
 functional = PercusFunctional(geom)
 T, μ = 1.0, 2.0
 ρ = solve(functional; T, μ).ρ

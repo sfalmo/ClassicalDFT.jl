@@ -10,8 +10,8 @@ include("functionals/meanfield.jl")
 include("callbacks.jl")
 include("solvers.jl")
 
-export OneDimensionalGeometry,
-    ThreeDimensionalGeometry, PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
+export CartesianGeometry,
+    PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
     total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv_func
 export CompositeFunctional,
     PercusFunctional,

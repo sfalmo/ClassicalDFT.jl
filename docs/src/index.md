@@ -6,6 +6,14 @@
 
 A package for classical density functional theory.
 
+## Install
+
+```julia-repl
+julia> import Pkg; Pkg.add("https://gitlab.uni-bayreuth.de/bt306964/ClassicalDFT.jl")
+```
+
+You may also `git clone` this repository and `add` or `dev` the local path.
+
 ## Features
 
 - Implementations of common [functionals](@ref Functionals) in different [geometries](@ref Geometries)

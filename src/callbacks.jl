@@ -1,11 +1,25 @@
 using Printf
 
+struct CallbackArgs{F,A,T,I}
+    functional::F
+    ρ::A
+    Vext::A
+    T::T
+    μ::Union{T,Missing}
+    ρ̄::Union{T,Missing}
+    ΔρEL::A
+    ΔρELabsmax::T
+    iteration::I
+end
+
+CallbackArgs(; functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration) = CallbackArgs(functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)
+
 """
     init(callback::AbstractCallback)
 
 Initialize callback.
 Called once in [`solve`](@ref) before the start of the iteration.
-Does nothing by default but can be specialized for subclasses.
+Does nothing by default but can be specialized for subtypes.
 """
 init(callback::AbstractCallback) = nothing
 

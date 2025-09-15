@@ -1,6 +1,7 @@
 using ClassicalDFT
 using Test
 using StaticArrays
+using LinearAlgebra
 
 @testset "Convolutions" begin
     @testset "1D" begin
@@ -53,14 +54,12 @@ using StaticArrays
 
         @testset "sphere intersection" begin
             function sphere_intersection(d; R1=1.0, R2=1.0)
-                if R1 < R2
-                    error("R1 must be larger than R2")
+                R1 > R2 || error("R1 must be larger than R2")
+                if d >= R1 + R2
+                    return 0
                 end
                 if d <= R1 - R2
                     return 4π / 3 * R2^3
-                end
-                if d >= R1 + R2
-                    return 0
                 end
                 (π * (R1 + R2 - d)^2 * (d^2 + 2 * d * R2 - 3 * R2^2 + 2 * d * R1 + 6 * R2 * R1 - 3 * R1^2)) / (12 * d)
             end
@@ -72,8 +71,7 @@ using StaticArrays
         end
     end
 
-    @testset "spherical shell" begin
-        using LinearAlgebra
+    @testset "spherical vs. spherical shell" begin
         using ClassicalDFT: weight_functions_radial, weight_functions_projected, conv_spherical, conv_spherical_shell
 
         dr = 0.01
@@ -87,10 +85,65 @@ using StaticArrays
         ω, ω⃗ = weight_functions_radial(rs, dr; weight_construction=:from_projected)
         ω̄, ω̄⃗ = weight_functions_projected(rs, dr)
 
-        @test maximum(abs, conv_spherical(fs, ω[2], rs) .- conv_spherical_shell(fs, ω̄[2], rs)) < 1e-13
+        @test maximum(abs, conv_spherical(fs, ω[3], rs) .- conv_spherical_shell(fs, ω̄[3], rs)) < 1e-13
         # some numerical inaccuracies are expected for the vectorial cases, the following are heuristic bounds
         @test maximum(norm, conv_spherical(fs, ω⃗[2], rs) .- conv_spherical_shell(fs, ω̄⃗[2], rs)) < 0.0002
         f⃗s = reinterpret(SVector{1,eltype(fs)}, fs)
-        @test maximum(norm, conv_spherical(f⃗s, ω⃗[2], rs) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 0.0001
+        @test maximum(abs, conv_spherical(f⃗s, ω⃗[2], rs) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 0.0001
+    end
+
+    @testset "spherical shell vs. planar" begin
+        using ClassicalDFT: weight_functions_projected, conv_1d, conv_spherical_shell
+
+        dr = 0.01
+        L = 10
+        R_inner = 1000
+        R_outer = R_inner + L
+        rs = R_inner+dr/2:dr:R_outer
+
+        fs = zero(rs)
+        fs[rs.<R_inner+4.0] .= 1.0
+        fs[rs.<R_inner+2.0] .= 0.0
+
+        ω̄, ω̄⃗ = weight_functions_projected(rs, dr)
+
+        # spherical shell geometry should recover planar geometry in the limit of large inner radius
+        # the following tolerances are heuristic
+        @test maximum(abs, conv_1d(fs, ω̄[3], dr) .- conv_spherical_shell(fs, ω̄[3], rs)) < 1e-4
+        @test maximum(norm, conv_1d(fs, ω̄⃗[2], dr) .- conv_spherical_shell(fs, ω̄⃗[2], rs)) < 2e-4
+        f⃗s = reinterpret(SVector{1,eltype(fs)}, fs)
+        @test maximum(abs, conv_1d(f⃗s, ω̄⃗[2], dr) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 2e-3
+    end
+
+    @testset "convplan" begin
+        using ClassicalDFT: conv_1d_fft, Convplan
+
+        dx = 0.01
+        L = 10
+        xs = dx/2:dx:L
+        R1 = 1.0
+        fs = zero(xs)
+        fs[xs.<R1] .= 1.0
+        fs[xs.≈R1] .= 0.5
+        R2 = 0.7
+        gs = zero(xs)
+        gs[xs.<R2] .= 1.0
+        gs[xs.≈R2] .= 0.5
+        R3 = 0.5
+        hs = zero(xs)
+        hs[xs.<R3] .= 1.0
+        hs[xs.≈R3] .= 0.5
+
+        convplan = Convplan(xs)
+
+        result_plan = zero(xs)
+        result_plan .+= conv_1d_fft(fs, gs, dx; convplan)
+        result_plan .+= conv_1d_fft(fs, hs, dx; convplan)
+
+        result_no_plan = zero(xs)
+        result_no_plan .+= conv_1d_fft(fs, gs, dx)
+        result_no_plan .+= conv_1d_fft(fs, hs, dx)
+
+        @test maximum(abs, result_plan .- result_no_plan) < 1e-14
     end
 end
