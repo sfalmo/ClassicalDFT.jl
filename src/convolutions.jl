@@ -23,6 +23,13 @@ function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{
     result .* dx
 end
 
+"""
+    Convplan(fs::AbstractVector{<:AbstractFloat})
+
+Plan a one-dimensional FFT convolution for functions matching the shape and type of `fs`, i.e. plan `rfft` and `irfft` and preallocate intermediate and result buffers.
+
+See also [`conv_1d_fft`](@ref).
+"""
 struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,T<:AbstractFloat,Ac<:AbstractArray{<:Complex{T}},Ar<:AbstractArray{T}}
     rfftP::P1
     irfftP::P2
@@ -31,13 +38,6 @@ struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,T<:AbstractFloat,Ac<:AbstractArray{<
     result::Ar
 end
 
-"""
-    Convplan(fs::AbstractVector{<:AbstractFloat})
-
-Plan a one-dimensional FFT convolution for functions matching the shape and type of `fs`, i.e. plan `rfft` and `irfft` and preallocate intermediate and result buffers.
-
-See also [`conv_1d_fft`](@ref).
-"""
 function Convplan(fs::AbstractVector{<:AbstractFloat})
     rfftP = plan_rfft(copy(fs)) # just to be safe, allegedly plan_fft might overwrite f
     f̃s = zeros(complex(eltype(fs)), length(fs) ÷ 2 + 1)
@@ -48,7 +48,7 @@ function Convplan(fs::AbstractVector{<:AbstractFloat})
 end
 
 """
-    conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(f))
+    conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
 
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
@@ -94,6 +94,11 @@ function conv_1d(f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Rea
     conv_1d(reinterpret(T, f⃗s), reinterpret(T, g⃗s), dx; kwargs...)
 end
 
+"""
+    ks_axes_Cartesian(rs::NTuple{D,<:AbstractVector{T}})
+
+Return the Cartesian axes in Fourier space, which correspond to the Cartesian real-space axes `rs`.
+"""
 function ks_axes_Cartesian(rs::NTuple{D,<:AbstractVector{T}}) where {D,T<:Real}
     NTuple{D}(rfftfreq(length(rsd), 1 / (rsd[2] - rsd[1])) for rsd in rs)
 end
@@ -101,7 +106,7 @@ end
 """
     k⃗s_Cartesian(rs::NTuple{D,<:AbstractVector{T}})
 
-Return the Cartesian grid in Fourier space that corresponds to the Cartesian real-space axes `rs`.
+Return an iterator over the Cartesian mesh of ``\\vec{k}`` vectors in Fourier space, which correspond to the Cartesian real-space axes `rs`.
 """
 function k⃗s_Cartesian(rs::NTuple{D,<:AbstractVector{T}}) where {D,T<:Real}
     Iterators.map(SVector, Iterators.product(ks_axes_Cartesian(rs)...))
@@ -172,9 +177,9 @@ function _conv_spherical_shell_vectorial_part(ḡ⃗s::AbstractVector{<:SVector}
     # calculates $\int_z^\infty dz' \bar{g}(z')$, whereby $\bar{g}(z) = P(\vec{g})(z) \cdot \hat{e}_z$ is the projection of a spherically symmetric radial function $\vec{g}(r) = g(r) \hat{e}_r$
     # this is required in the convolution with vectorial functions
     Pg⃗s = zero(ḡ⃗s)
-    Pg⃗s[2:end] .-= cumsum(ḡ⃗s[1:end-1]) .* dr
+    Pg⃗s[2:end] .-= cumsum(@view(ḡ⃗s[1:end-1])) .* dr
     # again for flipped direction to avoid half-bin artifacts
-    Pg⃗s[2:end] .+= cumsum(reverse(ḡ⃗s)[1:end-1]) .* dr
+    Pg⃗s[2:end] .+= cumsum(Iterators.reverse(@view(ḡ⃗s[2:end]))) .* dr
     Pg⃗s ./= 2
     Pg⃗s .-= [Pg⃗s[end÷2]] # correct offset, the function should be zero in the middle
     Pg⃗s
@@ -219,9 +224,11 @@ Elements of `fs` can be scalar (for scalar functions ``f(r)``) or `SVector`s (fo
 """
 function fft_spherical(fs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     ks = ks_spherical(rs)
+    f̃s = zero(ks)
     dr = rs[2] - rs[1]
-    f̃s = FFTW.r2r(fs .* rs, FFTW.RODFT10) ./ ks[2:end] .* dr
-    f̃s = vcat([0.0], f̃s)
+    rfs = rs .* fs
+    f̃s[2:end] .= FFTW.r2r(rfs, FFTW.RODFT10) ./ @view(ks[2:end]) .* dr
+    f̃s[1] = 0
     f̃s
 end
 
@@ -233,7 +240,8 @@ Compute the inverse transform of [`fft_spherical`](@ref).
 function ifft_spherical(f̃s::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real})
     ks = ks_spherical(rs)
     dk = ks[2] - ks[1]
-    fs = FFTW.r2r(f̃s[2:end] .* ks[2:end], FFTW.RODFT01) ./ rs .* dk
+    kf̃s = ks .* f̃s
+    fs = FFTW.r2r(@view(kf̃s[2:end]), FFTW.RODFT01) ./ rs .* dk
     fs
 end
 
@@ -242,9 +250,9 @@ function fft_spherical(f⃗s::AbstractVector{Vec}, rs::AbstractVector{<:Real}) w
     ks = ks_spherical(rs)
     dr = rs[2] - rs[1]
     if̃s = zero(ks)
-    if̃s[1:end-1] .-= FFTW.r2r(fs .* rs, FFTW.REDFT10) ./ ks[1:end-1] .* dr
-    if̃s[1] = 0.0
-    if̃s[2:end] .+= FFTW.r2r(fs, FFTW.RODFT10) ./ ks[2:end] .^ 2 .* dr ./ (2π)
+    if̃s[1:end-1] .-= FFTW.r2r(fs .* rs, FFTW.REDFT10) ./ @view(ks[1:end-1]) .* dr
+    if̃s[1] = 0
+    if̃s[2:end] .+= FFTW.r2r(fs, FFTW.RODFT10) ./ @view(ks[2:end]) .^ 2 .* dr ./ (2π)
     reinterpret(Vec, if̃s)
 end
 
@@ -253,8 +261,9 @@ function ifft_spherical(if̃⃗s::AbstractVector{Vec}, rs::AbstractVector{<:Real
     ks = ks_spherical(rs)
     dk = ks[2] - ks[1]
     fs = zero(rs)
-    fs .-= FFTW.r2r(if̃s[1:end-1] .* ks[1:end-1], FFTW.REDFT01) ./ rs .* dk
-    fs .+= FFTW.r2r(if̃s[2:end], FFTW.RODFT01) ./ rs .^ 2 .* dk ./ (2π)
+    kif̃s = ks .* if̃s
+    fs .-= FFTW.r2r(@view(kif̃s[1:end-1]), FFTW.REDFT01) ./ rs .* dk
+    fs .+= FFTW.r2r(@view(if̃s[2:end]), FFTW.RODFT01) ./ rs .^ 2 .* dk ./ (2π)
     reinterpret(Vec, fs)
 end
 

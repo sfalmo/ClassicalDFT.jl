@@ -115,21 +115,40 @@ savefig("LJ_coex.svg"); nothing # hide
 
 ![](LJ_coex.svg)
 
-## Spherical geometry
+## Spherical geometries
 
-[`SphericalShellGeometry`](@ref) can be used to describe the behavior around a spherical solute, with profiles being resolved along the radial coordinate ``r``.
+[`SphericalGeometry`](@ref) and [`SphericalShellGeometry`](@ref) can be used to describe spherically symmetric setups, with profiles being resolved along the radial coordinate ``r``.
+Unlike in [`SphericalGeometry`](@ref), the radial `r` axis in [`SphericalShellGeometry`](@ref) may also start away from the origin.
+This facilitates efficient calculations of large solutes.
 
 ```@example
 using Plots
 using ClassicalDFT
 
-R_inner = 2
-R_outer = 10
+R_inner = 5
+R_outer = 15
 dr = 0.01
 geom = SphericalShellGeometry(R_inner, R_outer, dr)
 functional = RosenfeldFunctional(geom)
 T, μ = 1.0, 3.0
 ρ = solve(functional; T, μ).ρ
+plot(geom, ρ, label="ρ")
+savefig("HS_spherical_shell.svg"); nothing # hide
+```
+
+![](HS_spherical_shell.svg)
+
+```@example
+using Plots
+using ClassicalDFT
+
+R = 15
+dr = 0.01
+geom = SphericalGeometry(R, dr)
+functional = RosenfeldFunctional(geom)
+T, μ = 1.0, 3.0
+Vext(r) = r < 5 ? Inf : 0
+ρ = solve(functional; T, μ, Vext).ρ
 plot(geom, ρ, label="ρ")
 savefig("HS_spherical.svg"); nothing # hide
 ```

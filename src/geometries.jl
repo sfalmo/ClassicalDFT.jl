@@ -127,17 +127,23 @@ function volume(geom::AbstractGeometry)
     integrate_func(geom)(a)
 end
 
+"""
+    CartesianGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
+    CartesianGeometry(L⃗::AbstractVector, dr::Real; boundary=:periodic)
+    CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic)
+    CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic)
+
+Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary`.
+Different constructors are provided for convenience: `D` may automatically be determined from vectorial arguments, and scalar arguments are interpreted to apply equally for each Cartesian axis.
+
+!!! note
+    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
+"""
 struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
     L⃗::SVector{D,T}
     dr⃗::SVector{D,T}
     rs::NTuple{D,Vector{T}}
     boundary::NTuple{D,Symbol}
-    """
-        CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic)
-
-    Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary`.
-    If `boundary <: Symbol`, the given boundary condition applies along all axes, otherwise the elements of `boundary` are assigned to each axes individually.
-    """
     function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic) where {D}
         L⃗, dr⃗ = promote(L⃗, dr⃗)
         if boundary isa Symbol
@@ -151,35 +157,15 @@ struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
         rs = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
         new{D,eltype(L⃗)}(L⃗, dr⃗, rs, boundary)
     end
-    """
-        CartesianGeometry{D}(L⃗::AbstractVector, dr::Real; boundary=:periodic)
-
-    Construct a `D`-dimensional Cartesian coordinate system with box size `L` and discretization `dr` along all axes.
-    """
     CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic) where {D} = CartesianGeometry{D}(SVector{D}(L), SVector{D}(dr); boundary)
 end
 
-"""
-    CartesianGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
-
-Construct a Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
-The dimension is determined from `length(L⃗)`, which must match `length(dr⃗)`.
-
-!!! note
-    For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
-"""
 function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
     D = length(L⃗)
     length(L⃗) == length(dr⃗) && length(L⃗) == D || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == $D"))
     CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(dr⃗); boundary)
 end
 
-"""
-    CartesianGeometry(L⃗::AbstractVector, dr::Real; boundary=:periodic)
-
-Construct a Cartesian coordinate system with box size `L⃗`, discretization `dr` along all axes and boundary conditions `boundary` (one of `:periodic`, `:walls`).
-The dimension is determined from `length(L⃗)`.
-"""
 function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr::Real; boundary=:periodic)
     D = length(L⃗)
     CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(fill(dr, D)); boundary)

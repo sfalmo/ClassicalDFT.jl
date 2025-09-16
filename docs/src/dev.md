@@ -32,11 +32,12 @@ The following is a rough sketch of a functional implementing the local density a
 
 ```julia
 using ClassicalDFT
+import ClassicalDFT: AbstractGeometry, AbstractFunctional
 
-struct LDAFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: ClassicalDFT.AbstractFunctional{T,Geom}
+struct LDAFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctional{T,Geom}
     geom::Geom
     σ::T
-    function LDAFunctional(geom::Geom; σ::Real=1.0) where {T<:Real,Geom<:ClassicalDFT.AbstractGeometry{T}}
+    function LDAFunctional(geom::Geom; σ::Real=1.0) where {T<:Real,Geom<:AbstractGeometry{T}}
         new{T,Geom}(geom, σ)
     end
 end

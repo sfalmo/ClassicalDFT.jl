@@ -21,8 +21,8 @@ where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of 
 
 If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
 
-!!! note
-    If the iteration fails, try a lower value of `α`.
+!!! tip
+    If the iteration fails, reducing the value of `α` might help.
 """
 struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
     α::T
@@ -49,7 +49,7 @@ Construct a solver in the geometry `geom` that uses Anderson acceleration with m
 `α` controls the mixing ratio of old state and new guess as in [`PicardSolver`](@ref).
 To ensure numerical stability, the matrix of previous residue differences must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
 
-!!! note
+!!! tip
     If the iteration fails, reducing the value of `α` might help.
 """
 struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <: AbstractSolver{T,Geom}
