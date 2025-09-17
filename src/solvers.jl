@@ -4,7 +4,7 @@
 Perform an iteration step which updates the density profile `ρ` according to the solve method `solver`.
 The current state of the right-hand side of the Euler-Lagrange equation `ρEL` and the residual `ΔρEL` are provided.
 
-See also [`solve`](@ref), [`PicardSolver`](@ref), [`AndersonSolver`](@ref).
+See also [`solve`](@ref), [Solvers](@ref).
 """
 step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray) = error("to be implemented by concrete solver")
 
@@ -156,7 +156,9 @@ function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Fun
     if !ismissing(μ) && !ismissing(ρ̄)
         error("specify only one of μ or ρ̄")
     end
-    callbacks = tuple(callbacks...)
+    if callbacks isa AbstractCallback
+        callbacks = [callbacks]
+    end
     geom = geometry(functional)
     Vext = init_array(Vext, geom)
     ρ = init_array(ρ_init, geom)

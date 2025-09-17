@@ -14,7 +14,7 @@ Evaluate a one-dimensional convolution via explicit integration in real space.
 
 `fs` and `gs` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
-function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; _...)
+function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
     result = zero(fs)
     l = length(fs)
     for i in eachindex(fs), j in eachindex(gs)
@@ -39,7 +39,7 @@ struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,T<:AbstractFloat,Ac<:AbstractArray{<
 end
 
 function Convplan(fs::AbstractVector{<:AbstractFloat})
-    rfftP = plan_rfft(copy(fs)) # just to be safe, allegedly plan_fft might overwrite f
+    rfftP = plan_rfft(copy(fs)) # just to be safe, allegedly plan_fft might overwrite fs
     f̃s = zeros(complex(eltype(fs)), length(fs) ÷ 2 + 1)
     g̃s = copy(f̃s)
     irfftP = plan_irfft(f̃s, length(fs))
@@ -100,7 +100,7 @@ end
 Return the Cartesian axes in Fourier space, which correspond to the Cartesian real-space axes `rs`.
 """
 function ks_axes_Cartesian(rs::NTuple{D,<:AbstractVector{T}}) where {D,T<:Real}
-    NTuple{D}(rfftfreq(length(rsd), 1 / (rsd[2] - rsd[1])) for rsd in rs)
+    NTuple{D}((rfftfreq(length(rs[1]), 1 / (rs[1][2] - rs[1][1])), (fftfreq(length(rs[d]), 1 / (rs[d][2] - rs[d][1])) for d in 2:D)...))
 end
 
 """
@@ -113,45 +113,38 @@ function k⃗s_Cartesian(rs::NTuple{D,<:AbstractVector{T}}) where {D,T<:Real}
 end
 
 function fft_Cartesian(fs::AbstractArray{<:AbstractFloat,D}, rs::NTuple{D,<:AbstractVector}) where {D}
-    dr = prod((rsd[2] - rsd[1] for rsd in rs))
-    rfft(fs) .* dr
+    rfft(fs)
 end
 
 function ifft_Cartesian(f̃s::AbstractArray{<:Complex{T},D}, rs::NTuple{D,<:AbstractVector}) where {D,T<:AbstractFloat}
-    ks_axes = ks_axes_Cartesian(rs)
-    dk⃗ = SVector{D}((ksd[2] - ksd[1] for ksd in ks_axes)...)
-    dk = prod(dk⃗)
-    irfft(f̃s, length(rs[1])) .* dk
+    irfft(f̃s, length(rs[1]))
 end
 
 function fft_Cartesian(f⃗s::AbstractArray{Vec,D}, rs::NTuple{D,<:AbstractVector}) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
-    dr = prod((rsd[2] - rsd[1] for rsd in rs))
     fs = reinterpret(reshape, T, f⃗s)
-    reinterpret(reshape, SVector{D,Complex{T}}, rfft(fs, 2:D)) .* dr
+    reinterpret(reshape, SVector{D,Complex{T}}, rfft(fs, 2:D))
 end
 
 function ifft_Cartesian(f̃⃗s::AbstractArray{ComplexVec,D}, rs::NTuple{D,<:AbstractVector}) where {D,T<:AbstractFloat,ComplexVec<:SVector{D,Complex{T}}}
-    ks_axes = ks_axes_Cartesian(rs)
-    dk⃗ = SVector{D}((ksd[2] - ksd[1] for ksd in ks_axes)...)
-    dk = prod(dk⃗)
     f̃s = reinterpret(reshape, Complex{T}, f̃⃗s)
-    reinterpret(reshape, SVector{D,T}, irfft(f̃s, length(rs[1]), 2:D)) .* dk
+    reinterpret(reshape, SVector{D,T}, irfft(f̃s, length(rs[1]), 2:D))
 end
 
 """
-    conv_Cartesian(fs::AbstractArray, gs::AbstractArray, rs::NTuple{D,<:AbstractVector}; convplan=Convplan(f))
+    conv_Cartesian(fs::AbstractArray, gs::AbstractArray, rs::NTuple{D,<:AbstractVector})
 
 Evaluate the convolution of the functions `fs` and `gs` given on a uniform Cartesian grid with axes `rs`.
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
-
 """
-function conv_nd(fs::AbstractArray, gs::AbstractArray, rs::NTuple{D,<:AbstractVector}; convplan=Convplan(fs)) where {D}
-    ifft_Cartesian(fft_Cartesian(fs, rs) .* fft_Cartesian(gs, rs), rs)
+function conv_Cartesian(fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:AbstractFloat,D}, rs::NTuple{D,<:AbstractVector}) where {D}
+    dr = prod((rs[d][2] - rs[d][1] for d in 1:D))
+    ifft_Cartesian(fft_Cartesian(fs, rs) .* fft_Cartesian(gs, rs), rs) .* dr
 end
 
-function conv_nd(fs::AbstractArray{Vec}, gs::AbstractArray{Vec}, rs::NTuple{D,<:AbstractVector}; convplan=Convplan(fs)) where {D,Vec<:SVector{D}}
-    ifft_Cartesian(fft_Cartesian(fs, rs) .⋅ fft_Cartesian(gs, rs), rs)
+function conv_Cartesian(f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, rs::NTuple{D,<:AbstractVector}) where {D,Vec<:SVector{D}}
+    dr = prod((rs[d][2] - rs[d][1] for d in 1:D))
+    ifft_Cartesian(fft_Cartesian(f⃗s, rs) .⋅ fft_Cartesian(g⃗s, rs), rs) .* dr
 end
 
 """
@@ -250,9 +243,11 @@ function fft_spherical(f⃗s::AbstractVector{Vec}, rs::AbstractVector{<:Real}) w
     ks = ks_spherical(rs)
     dr = rs[2] - rs[1]
     if̃s = zero(ks)
-    if̃s[1:end-1] .-= FFTW.r2r(fs .* rs, FFTW.REDFT10) ./ @view(ks[1:end-1]) .* dr
+    if̃s[1:end-1] .-= FFTW.r2r(fs .* rs, FFTW.REDFT10)
+    if̃s[2:end] .+= FFTW.r2r(fs, FFTW.RODFT10) ./ @view(ks[2:end]) ./ (2π)
+    if̃s ./= ks
     if̃s[1] = 0
-    if̃s[2:end] .+= FFTW.r2r(fs, FFTW.RODFT10) ./ @view(ks[2:end]) .^ 2 .* dr ./ (2π)
+    if̃s .*= dr
     reinterpret(Vec, if̃s)
 end
 
@@ -262,8 +257,10 @@ function ifft_spherical(if̃⃗s::AbstractVector{Vec}, rs::AbstractVector{<:Real
     dk = ks[2] - ks[1]
     fs = zero(rs)
     kif̃s = ks .* if̃s
-    fs .-= FFTW.r2r(@view(kif̃s[1:end-1]), FFTW.REDFT01) ./ rs .* dk
-    fs .+= FFTW.r2r(@view(if̃s[2:end]), FFTW.RODFT01) ./ rs .^ 2 .* dk ./ (2π)
+    fs .-= FFTW.r2r(@view(kif̃s[1:end-1]), FFTW.REDFT01)
+    fs .+= FFTW.r2r(@view(if̃s[2:end]), FFTW.RODFT01) ./ rs ./ (2π)
+    fs ./= rs
+    fs .*= dk
     reinterpret(Vec, fs)
 end
 

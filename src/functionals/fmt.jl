@@ -240,7 +240,7 @@ The excess free energy possesses the general form
 ```
 with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_\\alpha * \\rho)(\\vec{r})`` that are obtained from convolutions of the density profile ``\\rho(\\vec{r})`` with appropriate weight functions ``\\{\\omega_\\alpha(\\vec{r})\\}``.
 
-For constructing specific kinds of well-known FMT functionals, see also [`PercusFunctional`](@ref), [`RosenfeldFunctional`](@ref), [`WhiteBearFunctional`](@ref), [`WhiteBearMkIIFunctional`](@ref).
+For constructing specific kinds of well-known FMT functionals, see also [Fundamental measure theory (FMT) functionals](@ref).
 """
 struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Kind,Weights<:FMTWeights{T,Geom}} <: AbstractFunctional{T,Geom}
     geom::Geom

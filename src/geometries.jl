@@ -182,8 +182,7 @@ function integrate_func(geom::CartesianGeometry)
 end
 
 function conv_func(geom::CartesianGeometry)
-    convplan = Convplan(coordinate_mesh(geom))
-    (f, g) -> conv_nd(f, g, geom.dr⃗; convplan)
+    (f, g) -> conv_Cartesian(f, g, geom.rs)
 end
 
 function conv_func(geom::CartesianGeometry{1}; mode=:fft)

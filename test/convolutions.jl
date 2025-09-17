@@ -22,6 +22,38 @@ using LinearAlgebra
         @test all(conv_1d_direct(fs, gs, dz) .≈ conv_1d_fft(fs, gs, dz))
     end
 
+    @testset "convplan" begin
+        using ClassicalDFT: conv_1d_fft, Convplan
+
+        dx = 0.01
+        L = 10
+        xs = dx/2:dx:L
+        R1 = 1.0
+        fs = zero(xs)
+        fs[xs.<R1] .= 1.0
+        fs[xs.≈R1] .= 0.5
+        R2 = 0.7
+        gs = zero(xs)
+        gs[xs.<R2] .= 1.0
+        gs[xs.≈R2] .= 0.5
+        R3 = 0.5
+        hs = zero(xs)
+        hs[xs.<R3] .= 1.0
+        hs[xs.≈R3] .= 0.5
+
+        convplan = Convplan(xs)
+
+        result_plan = zero(xs)
+        result_plan .+= conv_1d_fft(fs, gs, dx; convplan)
+        result_plan .+= conv_1d_fft(fs, hs, dx; convplan)
+
+        result_no_plan = zero(xs)
+        result_no_plan .+= conv_1d_fft(fs, gs, dx)
+        result_no_plan .+= conv_1d_fft(fs, hs, dx)
+
+        @test maximum(abs, result_plan .- result_no_plan) < 1e-14
+    end
+
     @testset "spherical" begin
         R = 10
         dr = 0.01
@@ -115,12 +147,13 @@ using LinearAlgebra
         @test maximum(abs, conv_1d(f⃗s, ω̄⃗[2], dr) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 2e-3
     end
 
-    @testset "convplan" begin
-        using ClassicalDFT: conv_1d_fft, Convplan
+    @testset "Cartesian" begin
+        using ClassicalDFT: conv_1d, conv_Cartesian, fft_Cartesian, ifft_Cartesian
 
         dx = 0.01
         L = 10
         xs = dx/2:dx:L
+
         R1 = 1.0
         fs = zero(xs)
         fs[xs.<R1] .= 1.0
@@ -129,21 +162,22 @@ using LinearAlgebra
         gs = zero(xs)
         gs[xs.<R2] .= 1.0
         gs[xs.≈R2] .= 0.5
-        R3 = 0.5
-        hs = zero(xs)
-        hs[xs.<R3] .= 1.0
-        hs[xs.≈R3] .= 0.5
 
-        convplan = Convplan(xs)
+        @testset "forward-backward transform" begin
+            @test maximum(abs, fs .- ifft_Cartesian(fft_Cartesian(fs, (xs,)), (xs,))) < 1e-14
+        end
 
-        result_plan = zero(xs)
-        result_plan .+= conv_1d_fft(fs, gs, dx; convplan)
-        result_plan .+= conv_1d_fft(fs, hs, dx; convplan)
+        @testset "conv_1d vs. conv_Cartesian" begin
+            @test maximum(abs, conv_1d(fs, gs, dx) .- conv_Cartesian(fs, gs, (xs,))) < 1e-14
 
-        result_no_plan = zero(xs)
-        result_no_plan .+= conv_1d_fft(fs, gs, dx)
-        result_no_plan .+= conv_1d_fft(fs, hs, dx)
-
-        @test maximum(abs, result_plan .- result_no_plan) < 1e-14
+            dy = 0.1
+            ys = dy/2:dy:1
+            dz = 0.1
+            zs = dz/2:dz:1
+            rs_axes = (xs, ys, zs)
+            fsnd = repeat(fs, 1, length(ys), length(zs))
+            gsnd = repeat(gs, 1, length(ys), length(zs))
+            @test maximum(abs, conv_1d(fs, gs, dx) .- conv_Cartesian(fsnd, gsnd, rs_axes)[:,1,1]) < 1e-14
+        end
     end
 end

@@ -86,7 +86,7 @@ end
 
 Show an interactive plot of the density profile throughout the iteration.
 `every` sets the interval in terms of the iteration count to update the plot.
-The remaining keyword arguments are forwarded to `plot`.
+The remaining keyword arguments are forwarded to [`plot`](https://docs.juliaplots.org/stable/api/#RecipesBase.plot).
 
 !!! note
     [`Plots`](https://docs.juliaplots.org/stable/) must be installed and loaded to use this callback.

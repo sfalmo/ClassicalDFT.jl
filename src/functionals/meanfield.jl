@@ -7,7 +7,7 @@ F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d
 ```
 where ``\\phi_\\mathrm{att}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field approximation.
 
-See also [`LennardJonesMeanFieldFunctional`](@ref).
+See also [Mean-field functionals](@ref).
 """
 struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Kind,A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
     geom::Geom
@@ -57,7 +57,7 @@ The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
 
 !!! note
     Be aware that `rcut` is interpreted as an absolute value rather than relative to the given particle size.
-    You might want to multiply by `σ` to recover the intended behavior.
+    You might want to multiply by `σ` to recover the intended behavior, as done for the default value `rcut = 2.5 * σ`.
 """
 function LennardJonesMeanFieldFunctional(geom::CartesianGeometry{1}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
     function ϕ_LJ_att(r; σ, ϵ, rcut)
