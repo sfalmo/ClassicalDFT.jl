@@ -1,4 +1,5 @@
 """
+    floattype(::Type{<:AbstractFunctional})
     floattype(functional::AbstractFunctional)
 
 Return the type used for floating-point data and calculations.

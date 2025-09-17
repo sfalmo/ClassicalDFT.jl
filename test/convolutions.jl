@@ -72,12 +72,12 @@ using LinearAlgebra
         gs[rs.≈R2] .= 0.5
 
         @testset "forward-backward transform" begin
-            using ClassicalDFT: fft_spherical, ifft_spherical
+            using ClassicalDFT: fft, ifft
 
-            result = ifft_spherical(fft_spherical(fs, rs), rs)
+            result = ifft(SphericalGeometry, fft(SphericalGeometry, fs, rs), rs)
             @test maximum(abs, result .- fs) < 1e-14
 
-            result = ifft_spherical(fft_spherical(f⃗s, rs), rs)
+            result = ifft(SphericalGeometry, fft(SphericalGeometry, f⃗s, rs), rs)
             diff = reinterpret(eltype(fs), result .- f⃗s)
             @test maximum(abs, diff[rs.<0.1]) < 1e-2
             @test maximum(abs, diff[rs.>0.1 .&& rs.<1.0]) < 1e-5
@@ -104,7 +104,7 @@ using LinearAlgebra
     end
 
     @testset "spherical vs. spherical shell" begin
-        using ClassicalDFT: weight_functions_radial, weight_functions_projected, conv_spherical, conv_spherical_shell
+        using ClassicalDFT: weight_functions_radial, weight_functions_projected, conv, conv
 
         dr = 0.01
         R = 10
@@ -117,15 +117,15 @@ using LinearAlgebra
         ω, ω⃗ = weight_functions_radial(rs, dr; weight_construction=:from_projected)
         ω̄, ω̄⃗ = weight_functions_projected(rs, dr)
 
-        @test maximum(abs, conv_spherical(fs, ω[3], rs) .- conv_spherical_shell(fs, ω̄[3], rs)) < 1e-13
+        @test maximum(abs, conv(SphericalGeometry, fs, ω[3], rs) .- conv(SphericalShellGeometry, fs, ω̄[3], rs)) < 1e-13
         # some numerical inaccuracies are expected for the vectorial cases, the following are heuristic bounds
-        @test maximum(norm, conv_spherical(fs, ω⃗[2], rs) .- conv_spherical_shell(fs, ω̄⃗[2], rs)) < 0.0002
+        @test maximum(norm, conv(SphericalGeometry, fs, ω⃗[2], rs) .- conv(SphericalShellGeometry, fs, ω̄⃗[2], rs)) < 0.0002
         f⃗s = reinterpret(SVector{1,eltype(fs)}, fs)
-        @test maximum(abs, conv_spherical(f⃗s, ω⃗[2], rs) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 0.0001
+        @test maximum(abs, conv(SphericalGeometry, f⃗s, ω⃗[2], rs) .- conv(SphericalShellGeometry, f⃗s, ω̄⃗[2], rs)) < 0.0001
     end
 
     @testset "spherical shell vs. planar" begin
-        using ClassicalDFT: weight_functions_projected, conv_1d, conv_spherical_shell
+        using ClassicalDFT: weight_functions_projected, conv
 
         dr = 0.01
         L = 10
@@ -141,14 +141,14 @@ using LinearAlgebra
 
         # spherical shell geometry should recover planar geometry in the limit of large inner radius
         # the following tolerances are heuristic
-        @test maximum(abs, conv_1d(fs, ω̄[3], dr) .- conv_spherical_shell(fs, ω̄[3], rs)) < 1e-4
-        @test maximum(norm, conv_1d(fs, ω̄⃗[2], dr) .- conv_spherical_shell(fs, ω̄⃗[2], rs)) < 2e-4
+        @test maximum(abs, conv(CartesianGeometry{1}, fs, ω̄[3], dr) .- conv(SphericalShellGeometry, fs, ω̄[3], rs)) < 1e-4
+        @test maximum(norm, conv(CartesianGeometry{1}, fs, ω̄⃗[2], dr) .- conv(SphericalShellGeometry, fs, ω̄⃗[2], rs)) < 2e-4
         f⃗s = reinterpret(SVector{1,eltype(fs)}, fs)
-        @test maximum(abs, conv_1d(f⃗s, ω̄⃗[2], dr) .- conv_spherical_shell(f⃗s, ω̄⃗[2], rs)) < 2e-3
+        @test maximum(abs, conv(CartesianGeometry{1}, f⃗s, ω̄⃗[2], dr) .- conv(SphericalShellGeometry, f⃗s, ω̄⃗[2], rs)) < 2e-3
     end
 
     @testset "Cartesian" begin
-        using ClassicalDFT: conv_1d, conv_Cartesian, fft_Cartesian, ifft_Cartesian
+        using ClassicalDFT: CartesianGeometry, conv, fft, ifft
 
         dx = 0.01
         L = 10
@@ -163,21 +163,20 @@ using LinearAlgebra
         gs[xs.<R2] .= 1.0
         gs[xs.≈R2] .= 0.5
 
+        dy = 0.1
+        ys = dy/2:dy:1
+        dz = 0.1
+        zs = dz/2:dz:1
+        rs_axes = (xs, ys, zs)
+        fs3d = repeat(fs, 1, length(ys), length(zs))
+        gs3d = repeat(gs, 1, length(ys), length(zs))
+
         @testset "forward-backward transform" begin
-            @test maximum(abs, fs .- ifft_Cartesian(fft_Cartesian(fs, (xs,)), (xs,))) < 1e-14
+            @test maximum(abs, fs .- ifft(CartesianGeometry{1}, fft(CartesianGeometry{1}, fs), length(fs))) < 1e-14
         end
 
-        @testset "conv_1d vs. conv_Cartesian" begin
-            @test maximum(abs, conv_1d(fs, gs, dx) .- conv_Cartesian(fs, gs, (xs,))) < 1e-14
-
-            dy = 0.1
-            ys = dy/2:dy:1
-            dz = 0.1
-            zs = dz/2:dz:1
-            rs_axes = (xs, ys, zs)
-            fsnd = repeat(fs, 1, length(ys), length(zs))
-            gsnd = repeat(gs, 1, length(ys), length(zs))
-            @test maximum(abs, conv_1d(fs, gs, dx) .- conv_Cartesian(fsnd, gsnd, rs_axes)[:,1,1]) < 1e-14
+        @testset "1D vs. 3D" begin
+            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3}, fs3d, gs3d, dx * dy * dz)[:, 1, 1]) < 1e-14
         end
     end
 end

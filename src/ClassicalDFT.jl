@@ -1,9 +1,14 @@
 module ClassicalDFT
 
+using LinearAlgebra
+using Printf
+using FFTW
+using StaticArrays
+
 include("types.jl")
 include("utils.jl")
-include("convolutions.jl")
 include("geometries.jl")
+include("convolutions.jl")
 include("functionals.jl")
 include("functionals/fmt.jl")
 include("functionals/meanfield.jl")

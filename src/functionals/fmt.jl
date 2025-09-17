@@ -1,7 +1,3 @@
-using FFTW
-using LinearAlgebra
-using StaticArrays
-
 function fill_lindep!(s, v⃗, R)
     s[0] .= s[2] ./ (4π * R^2)
     s[1] .= s[2] ./ (4π * R)
@@ -80,6 +76,7 @@ function weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0
     rs[end] >= R || throw(ArgumentError("rs is not large enough to construct weight functions with R=$R"))
     ω̃ = Dict{Int,Vector{eltype(rs)}}()
     iω̃⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
+    ks = collect(ks_axes(SphericalGeometry, rs))
     if weight_construction == :from_projected
         zs = vcat(rs, rs .+ rs[end] .+ dr)
         ω̄, ω̄⃗ = weight_functions_projected(zs, R; kwargs...)
@@ -91,32 +88,30 @@ function weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0
         end
     end
     if weight_construction == :from_Fourier
-        ks = collect(ks_spherical(rs))
         k⃗s = collect(reinterpret(SVector{1,eltype(ks)}, ks))
         ω̃, iω̃⃗ = weight_functions_Fourier(k⃗s, R; kwargs...)
     end
     ω = Dict{Int,Vector{eltype(rs)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,eltype(rs)}}}()
     for a in keys(ω̃)
-        ω[a] = ifft_spherical(ω̃[a], rs)
+        ω[a] = ifft(SphericalGeometry, ω̃[a], rs)
     end
     for a in keys(iω̃⃗)
-        ω⃗[a] = ifft_spherical(iω̃⃗[a], rs)
+        ω⃗[a] = ifft(SphericalGeometry, iω̃⃗[a], rs)
     end
     return ω, ω⃗
 end
 
-function weight_functions_Cartesian(rs::NTuple{D,<:AbstractVector{T}}, R::Real=0.5, kwargs...) where {D,T<:Real}
-    all([rsd[end] >= R for rsd in rs]) || throw(ArgumentError("the system is not large enough to construct weight functions with R=$R"))
-    k⃗s = collect(k⃗s_Cartesian(rs))
-    ω̃, iω̃⃗ = weight_functions_Fourier(k⃗s, R; kwargs...)
+function weight_functions_Cartesian(rs_axes::NTuple{D,<:AbstractVector{T}}, R::Real=0.5, kwargs...) where {D,T<:Real}
+    all([rs_axes[d][end] >= R for d in 1:D]) || throw(ArgumentError("the system is not large enough to construct weight functions with R=$R"))
+    ω̃, iω̃⃗ = weight_functions_Fourier(collect(k⃗s_mesh(CartesianGeometry{D}, rs_axes)), R; kwargs...)
     ω = typeof(ω̃)()
     ω⃗ = typeof(iω̃⃗)()
     for a in keys(ω̃)
-        ω[a] = ifft_Cartesian(map(s -> complex(s, 0), ω̃[a]), rs)
+        ω[a] = ifft(CartesianGeometry{D}, map(s -> complex(s, 0), ω̃[a]), length(rs_axes[1]))
     end
     for a in keys(iω̃⃗)
-        ω⃗[a] = ifft_Cartesian(map(v -> complex.(0, v), iω̃⃗[a]), rs)
+        ω⃗[a] = ifft(CartesianGeometry{D}, map(v -> complex.(0, v), iω̃⃗[a]), length(rs_axes[1]))
     end
     return ω, ω⃗
 end
@@ -146,7 +141,7 @@ function FMTWeights(geom::CartesianGeometry{1}; σ::Real=1)
     # Note that the 1D Percus functional also follows the formal structure of FMT.
     σ = floattype(geom)(σ)
     R = σ / 2
-    xs = geom.rs[1] .- geom.rs[1][1] # correct possible offset
+    xs = geom.rs_axes[1] .- geom.rs_axes[1][1] # correct possible offset
     dx = geom.dr⃗[1]
     # The Dirac distribution in ω[0] is scary, so be on the safe side
     isinteger(R / dx) || throw(ArgumentError("R must be divisible by dx"))

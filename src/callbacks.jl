@@ -1,5 +1,3 @@
-using Printf
-
 struct CallbackArgs{F,A,T,I}
     functional::F
     ρ::A

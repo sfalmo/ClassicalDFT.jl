@@ -1,4 +1,5 @@
 """
+    floattype(::Type{<:AbstractGeometry})
     floattype(geom::AbstractGeometry)
 
 Return the type used for floating-point data and calculations.
@@ -7,12 +8,13 @@ floattype(::Type{<:AbstractGeometry{T}}) where {T<:Real} = T
 floattype(geom::AbstractGeometry) = floattype(typeof(geom))
 
 """
+    total_dims(::Type{<:AbstractGeometry})
     total_dims(geom::AbstractGeometry)
 
 Return the number of dimensions of the underlying geometry.
 """
 total_dims(::Type{<:AbstractGeometry{T,D}}) where {T<:Real,D} = D
-total_dims(geom::AbstractGeometry{T,D}) where {T<:Real,D} = total_dims(typeof(geom))
+total_dims(geom::AbstractGeometry) = total_dims(typeof(geom))
 
 function init_array(f::AbstractArray, geom::AbstractGeometry)
     size(f) == coordinate_size(geom) || throw(ArgumentError("array must match the coordinate size of the geometry"))
@@ -67,11 +69,12 @@ function coordinate_mesh(geom::AbstractGeometry)
 end
 
 """
-    coordinate_labels(geom::AbstractGeometry)
+    coordinate_labels(::Type{<:AbstractGeometry})
 
-Return a tuple with the coordinate labels of `geom`.
+Return a tuple with the coordinate labels of the given geometry type.
 """
-coordinate_labels(geom::AbstractGeometry)
+coordinate_labels(::Type{<:AbstractGeometry})
+coordinate_labels(geom::AbstractGeometry) = coordinate_labels(typeof(geom))
 
 """
     integrate_func(geom::AbstractGeometry)
@@ -142,7 +145,7 @@ Different constructors are provided for convenience: `D` may automatically be de
 struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
     L⃗::SVector{D,T}
     dr⃗::SVector{D,T}
-    rs::NTuple{D,Vector{T}}
+    rs_axes::NTuple{D,Vector{T}}
     boundary::NTuple{D,Symbol}
     function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic) where {D}
         L⃗, dr⃗ = promote(L⃗, dr⃗)
@@ -154,8 +157,8 @@ struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
         allowed_boundaries = [:periodic, :walls]
         all([boundary[d] ∈ allowed_boundaries for d in 1:D]) || throw(ArgumentError("elements of boundary must be ∈ $allowed_boundaries"))
         all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:D]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
-        rs = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
-        new{D,eltype(L⃗)}(L⃗, dr⃗, rs, boundary)
+        rs_axes = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
+        new{D,eltype(L⃗)}(L⃗, dr⃗, rs_axes, boundary)
     end
     CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic) where {D} = CartesianGeometry{D}(SVector{D}(L), SVector{D}(dr); boundary)
 end
@@ -171,34 +174,39 @@ function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr::Real; boundary=:per
     CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(fill(dr, D)); boundary)
 end
 
-coordinate_axes(geom::CartesianGeometry) = geom.rs
+coordinate_axes(geom::CartesianGeometry) = geom.rs_axes
 
-coordinate_labels(geom::CartesianGeometry{1}) = ("x",)
-coordinate_labels(geom::CartesianGeometry{2}) = ("x", "y")
-coordinate_labels(geom::CartesianGeometry{3}) = ("x", "y", "z")
+coordinate_labels(::Type{<:CartesianGeometry{1}}) = ("x",)
+coordinate_labels(::Type{<:CartesianGeometry{2}}) = ("x", "y")
+coordinate_labels(::Type{<:CartesianGeometry{3}}) = ("x", "y", "z")
 
 function integrate_func(geom::CartesianGeometry)
-    f -> prod(geom.dr⃗) * sum(f)
+    dr = prod(geom.dr⃗)
+    fs -> sum(fs) .* dr
 end
 
 function conv_func(geom::CartesianGeometry)
-    (f, g) -> conv_Cartesian(f, g, geom.rs)
+    dr = prod(geom.dr⃗)
+    Geom = typeof(geom)
+    (fs, gs) -> conv(Geom, fs, gs, dr)
 end
 
 function conv_func(geom::CartesianGeometry{1}; mode=:fft)
-    convplan = mode == :fft ? Convplan(geom.rs[1]) : nothing
-    (f, g) -> conv_1d(f, g, geom.dr⃗[1]; mode, convplan)
+    convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
+    Geom = typeof(geom)
+    dx = geom.dr⃗[1]
+    (fs, gs) -> conv(Geom, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
 
 function ensure_padding!(geom::CartesianGeometry{D}, pad::Real) where {D}
     for d in 1:D
-        if abs(geom.rs[d][1]) >= pad || geom.boundary[d] == :periodic
+        if abs(geom.rs_axes[d][1]) >= pad || geom.boundary[d] == :periodic
             continue
         end
-        empty!(geom.rs[d])
-        append!(geom.rs[d], -pad+geom.dr⃗[d]/2:geom.dr⃗[d]:geom.L⃗[d]+pad)
+        empty!(geom.rs_axes[d])
+        append!(geom.rs_axes[d], -pad+geom.dr⃗[d]/2:geom.dr⃗[d]:geom.L⃗[d]+pad)
     end
 end
 
@@ -225,15 +233,17 @@ end
 
 coordinate_axes(geom::PlanarGeometry) = (geom.zs,)
 
-coordinate_labels(geom::PlanarGeometry) = ("z",)
+coordinate_labels(::Type{<:PlanarGeometry}) = ("z",)
 
 function integrate_func(geom::PlanarGeometry)
-    f -> geom.dz * sum(f)
+    dz = geom.dz
+    fs -> sum(fs) .* dz
 end
 
 function conv_func(geom::PlanarGeometry; mode=:fft)
     convplan = mode == :fft ? Convplan(geom.zs) : nothing
-    (f, g) -> conv_1d(f, g, geom.dz; mode, convplan)
+    dx = geom.dz
+    (fs, gs) -> conv(CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::PlanarGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
@@ -292,10 +302,12 @@ end
 
 coordinate_axes(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = (geom.rs,)
 
-coordinate_labels(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = ("r",)
+coordinate_labels(::Type{<:Union{<:SphericalGeometry,<:SphericalShellGeometry}}) = ("r",)
 
 function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
-    f -> 4π * geom.dr * sum(f .* geom.rs .^ 2)
+    dr = geom.dr
+    rssq = geom.rs .^ 2
+    fs -> 4π * dr .* sum(fs .* rssq)
 end
 
 isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
@@ -304,12 +316,16 @@ isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_in
 
 function conv_func(geom::SphericalGeometry)
     # TODO: convplan
-    (f, g) -> conv_spherical(f, g, geom.rs)
+    Geom = typeof(geom)
+    rs = geom.rs
+    (fs, gs) -> conv(Geom, fs, gs, rs)
 end
 
 function conv_func(geom::SphericalShellGeometry; mode=:fft)
     convplan = mode == :fft ? Convplan(geom.rs) : nothing
-    (f, g) -> conv_spherical_shell(f, g, geom.rs; mode, convplan)
+    Geom = typeof(geom)
+    rs = geom.rs
+    (fs, gs) -> conv(Geom, fs, gs, rs; mode, convplan)
 end
 
 function ensure_padding!(geom::SphericalGeometry, pad::Real)
