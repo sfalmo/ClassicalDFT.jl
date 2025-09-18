@@ -131,13 +131,11 @@ function volume(geom::AbstractGeometry)
 end
 
 """
-    CartesianGeometry(L⃗::AbstractVector, dr⃗::AbstractVector; boundary=:periodic)
-    CartesianGeometry(L⃗::AbstractVector, dr::Real; boundary=:periodic)
-    CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic)
-    CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic)
+    CartesianGeometry{D}(L⃗, dr⃗; boundary=:periodic)
+    CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::NTuple{D,Symbol}=:periodic)
 
 Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary`.
-Different constructors are provided for convenience: `D` may automatically be determined from vectorial arguments, and scalar arguments are interpreted to apply equally for each Cartesian axis.
+Scalar arguments are interpreted to apply equally for each Cartesian axis.
 
 !!! note
     For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
@@ -147,31 +145,28 @@ struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
     dr⃗::SVector{D,T}
     rs_axes::NTuple{D,Vector{T}}
     boundary::NTuple{D,Symbol}
-    function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::Union{<:Symbol,<:AbstractVector{<:Symbol},<:NTuple{D,<:Symbol}}=:periodic) where {D}
+    function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::NTuple{D,Symbol}=:periodic) where {D}
         L⃗, dr⃗ = promote(L⃗, dr⃗)
-        if boundary isa Symbol
-            boundary = fill(boundary, D)
-        end
-        boundary = tuple(boundary...)
-        length(boundary) == D || throw(ArgumentError("length(boundary) must == $D"))
         allowed_boundaries = [:periodic, :walls]
         all([boundary[d] ∈ allowed_boundaries for d in 1:D]) || throw(ArgumentError("elements of boundary must be ∈ $allowed_boundaries"))
         all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:D]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
         rs_axes = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
         new{D,eltype(L⃗)}(L⃗, dr⃗, rs_axes, boundary)
     end
-    CartesianGeometry{D}(L::Real, dr::Real; boundary=:periodic) where {D} = CartesianGeometry{D}(SVector{D}(L), SVector{D}(dr); boundary)
 end
 
-function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr⃗::AbstractVector{<:Real}; boundary=:periodic)
-    D = length(L⃗)
-    length(L⃗) == length(dr⃗) && length(L⃗) == D || throw(ArgumentError("length(L⃗) and length(dr⃗) must be == $D"))
-    CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(dr⃗); boundary)
-end
-
-function CartesianGeometry(L⃗::AbstractVector{<:Real}, dr::Real; boundary=:periodic)
-    D = length(L⃗)
-    CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(fill(dr, D)); boundary)
+function CartesianGeometry{D}(L⃗, dr⃗; boundary=:periodic) where {D}
+    if L⃗ isa Real
+        L⃗ = fill(L⃗, D)
+    end
+    if dr⃗ isa Real
+        dr⃗ = fill(dr⃗, D)
+    end
+    if boundary isa Symbol
+        boundary = fill(boundary, D)
+    end
+    length(L⃗) == D && length(dr⃗) == D && length(boundary) == D || throw(ArgumentError("one of L⃗, dr⃗ or boundary has length != $D"))
+    CartesianGeometry{D}(SVector{D}(L⃗), SVector{D}(dr⃗); boundary=NTuple{D,Symbol}(boundary))
 end
 
 coordinate_axes(geom::CartesianGeometry) = geom.rs_axes
@@ -185,16 +180,19 @@ function integrate_func(geom::CartesianGeometry)
     fs -> sum(fs) .* dr
 end
 
-function conv_func(geom::CartesianGeometry)
+function conv_func(geom::CartesianGeometry{D,T}) where {D,T}
     dr = prod(geom.dr⃗)
     Geom = typeof(geom)
-    (fs, gs) -> conv(Geom, fs, gs, dr)
+    r⃗s = collect(coordinate_mesh(geom))
+    convplan_vector = Convplan(r⃗s)
+    convplan_scalar = Convplan(similar(r⃗s, T))
+    (fs, gs) -> conv(Geom, fs, gs, dr; convplan_scalar, convplan_vector)
 end
 
 function conv_func(geom::CartesianGeometry{1}; mode=:fft)
-    convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
     Geom = typeof(geom)
     dx = geom.dr⃗[1]
+    convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
     (fs, gs) -> conv(Geom, fs, gs, dx; mode, convplan)
 end
 
@@ -241,8 +239,8 @@ function integrate_func(geom::PlanarGeometry)
 end
 
 function conv_func(geom::PlanarGeometry; mode=:fft)
-    convplan = mode == :fft ? Convplan(geom.zs) : nothing
     dx = geom.dz
+    convplan = mode == :fft ? Convplan(geom.zs) : nothing
     (fs, gs) -> conv(CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
@@ -315,16 +313,16 @@ isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
 function conv_func(geom::SphericalGeometry)
-    # TODO: convplan
     Geom = typeof(geom)
     rs = geom.rs
+    # TODO: convplan
     (fs, gs) -> conv(Geom, fs, gs, rs)
 end
 
 function conv_func(geom::SphericalShellGeometry; mode=:fft)
-    convplan = mode == :fft ? Convplan(geom.rs) : nothing
     Geom = typeof(geom)
     rs = geom.rs
+    convplan = mode == :fft ? Convplan(geom.rs) : nothing
     (fs, gs) -> conv(Geom, fs, gs, rs; mode, convplan)
 end
 

@@ -192,7 +192,7 @@ using Test
 
         @testset "3D vs. planar" begin
             T, μ = 1.0, 3.0
-            geom_3d = CartesianGeometry([5, 5, 10], [0.05, 0.05, 0.05])
+            geom_3d = CartesianGeometry{3}([5, 5, 10], [0.05, 0.05, 0.05])
             functional_3d = RosenfeldFunctional(geom_3d)
             println("3D")
             ρ_3d = solve(functional_3d; T, μ).ρ

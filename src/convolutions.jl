@@ -27,16 +27,13 @@ function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{
     result .* dx
 end
 
-function rfft_size(fs::AbstractArray{<:AbstractFloat,D}, dims=1:ndims(fs)) where {D}
-    NTuple{D}((size(fs, d) for d in 1:dims[1]-1)..., size(fs, dims[1]) ÷ 2 + 1, (size(fs, d) for d in dims[1]+1:D)...)
-end
-
 """
-    Convplan(fs::AbstractVector{<:AbstractFloat})
+    Convplan(fs::AbstractArray, dims=1:ndims(fs))
 
-Plan a one-dimensional FFT convolution for functions matching the shape and type of `fs`, i.e. plan `rfft` and `irfft` and preallocate intermediate and result buffers.
+Plan a convolution along dimensions `dims` for functions matching the shape and type of `fs`.
+The returned struct contains FFT plans and preallocated buffers required for evaluating the convolution in Fourier space.
 
-See also [`conv_1d_fft`](@ref).
+See also [`conv`](@ref), [`conv_1d_fft`](@ref).
 """
 struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayReal<:AbstractArray{T,D},ArrayComplex<:AbstractArray{<:Complex{T},D}}
     rfft_plan::Plan1
@@ -47,13 +44,15 @@ struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayReal<:
 end
 
 function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs))
-    rfft_plan = plan_rfft(fs)
-    f̃s = similar(fs, complex(eltype(fs)), rfft_size(fs, dims))
-    irfft_plan = plan_irfft(f̃s, size(fs, dims[1]))
+    rfft_plan = plan_rfft(fs, dims)
+    f̃s = similar(fs, complex(eltype(fs)), AbstractFFTs.rfft_output_size(fs, dims))
+    irfft_plan = plan_irfft(f̃s, size(fs, dims[1]), dims)
     g̃s = similar(f̃s)
     result = similar(fs)
     Convplan(rfft_plan, irfft_plan, f̃s, g̃s, result)
 end
+
+Convplan(f⃗s::AbstractArray{<:SVector{D,T},D}) where {D,T<:AbstractFloat} = Convplan(reinterpret(reshape, T, f⃗s), 2:D+1)
 
 """
     conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
@@ -148,12 +147,48 @@ Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-d
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
 """
-function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:Union{<:AbstractFloat,<:SVector{D}},D}, dr::Real=1) where {D,Geom<:CartesianGeometry{D}}
-    ifft(Geom, fft(Geom, fs) .* fft(Geom, gs), size(fs, 1)) .* dr
+function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:AbstractFloat,D}, dr::Real=1; convplan_scalar=Convplan(fs), _...) where {D,Geom<:CartesianGeometry{D}}
+    f̃s = convplan_scalar.f̃s
+    g̃s = convplan_scalar.g̃s
+    result = convplan_scalar.result
+    mul!(f̃s, convplan_scalar.rfft_plan, fs)
+    mul!(g̃s, convplan_scalar.rfft_plan, gs)
+    f̃s .*= g̃s
+    mul!(result, convplan_scalar.irfft_plan, f̃s)
+    result .*= dr
+    eps_to_zero!(result)
+    result
 end
 
-function conv(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1) where {D,Vec<:SVector{D},Geom<:CartesianGeometry{D}}
-    ifft(Geom, fft(Geom, f⃗s) .⋅ fft(Geom, g⃗s), size(f⃗s, 1)) .* dr
+function conv(::Type{Geom}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
+    ComplexVec = SVector{D,Complex{T}}
+    f̃s = convplan_scalar.f̃s
+    g̃s = convplan_vector.g̃s
+    result = convplan_vector.result
+    mul!(f̃s, convplan_scalar.rfft_plan, fs)
+    mul!(g̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, g⃗s))
+    reinterpret(reshape, ComplexVec, g̃s) .*= f̃s
+    mul!(result, convplan_vector.irfft_plan, g̃s)
+    result .*= dr
+    eps_to_zero!(result)
+    reinterpret(reshape, Vec, result)
+end
+
+conv(::Type{Geom}, f⃗s::AbstractArray{<:SVector{D},D}, gs::AbstractArray{<:AbstractFloat,D}, dr::Real=1; kwargs...) where {D,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
+
+function conv(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(similar(f⃗s, T)), convplan_vector=Convplan(f⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
+    ComplexVec = SVector{D,Complex{T}}
+    f̃s = convplan_vector.f̃s
+    g̃s = convplan_vector.g̃s
+    result_Fourier = convplan_scalar.f̃s
+    result = convplan_scalar.result
+    mul!(f̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, f⃗s))
+    mul!(g̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, g⃗s))
+    result_Fourier .= reinterpret(reshape, ComplexVec, g̃s) .⋅ reinterpret(reshape, ComplexVec, f̃s)
+    mul!(result, convplan_scalar.irfft_plan, result_Fourier)
+    result .*= dr
+    eps_to_zero!(result)
+    result
 end
 
 """

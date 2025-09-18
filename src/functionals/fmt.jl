@@ -31,9 +31,9 @@ function weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real, R::Rea
         ω̄⃗[a] = ω̄⃗_funcs[a].(zs)
         ω̄⃗[a][2:end] -= reverse(ω̄⃗[a])[1:end-1]
     end
-    ω̄[0] = deepcopy(ω̄[2])
-    ω̄[1] = deepcopy(ω̄[2])
-    ω̄⃗[1] = deepcopy(ω̄⃗[2])
+    ω̄[0] = similar(ω̄[2])
+    ω̄[1] = similar(ω̄[2])
+    ω̄⃗[1] = similar(ω̄⃗[2])
     fill_lindep!(ω̄, ω̄⃗, R)
     return ω̄, ω̄⃗
 end
@@ -52,9 +52,9 @@ function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) w
     ω̃[3] = -2/π * R^2 .* cosc.(2 * R .* ks) ./ ks .* lanczos
     ω̃[3][1] = 4π * R^3 / 3
     iω̃⃗[2] = 2π * k⃗s .* ω̃[3]
-    ω̃[0] = deepcopy(ω̃[2])
-    ω̃[1] = deepcopy(ω̃[2])
-    iω̃⃗[1] = deepcopy(iω̃⃗[2])
+    ω̃[0] = similar(ω̃[2])
+    ω̃[1] = similar(ω̃[2])
+    iω̃⃗[1] = similar(iω̃⃗[2])
     fill_lindep!(ω̃, iω̃⃗, R)
     return ω̃, iω̃⃗
 end
