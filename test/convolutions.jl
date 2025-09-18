@@ -176,7 +176,7 @@ using LinearAlgebra
         end
 
         @testset "1D vs. 3D" begin
-            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3}, fs3d, gs3d, dx * dy * dz)[:, 1, 1]) < 1e-14
+            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3,eltype(fs3d)}, fs3d, gs3d, dx * dy * dz)[:, 1, 1]) < 1e-14
         end
     end
 end

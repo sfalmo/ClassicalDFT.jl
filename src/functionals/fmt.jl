@@ -104,7 +104,7 @@ end
 
 function weight_functions_Cartesian(rs_axes::NTuple{D,<:AbstractVector{T}}, R::Real=0.5, kwargs...) where {D,T<:Real}
     all([rs_axes[d][end] >= R for d in 1:D]) || throw(ArgumentError("the system is not large enough to construct weight functions with R=$R"))
-    ω̃, iω̃⃗ = weight_functions_Fourier(collect(k⃗s_mesh(CartesianGeometry{D}, rs_axes)), R; kwargs...)
+    ω̃, iω̃⃗ = weight_functions_Fourier(collect(k⃗s_mesh(CartesianGeometry{D,T}, rs_axes)), R; kwargs...)
     ω = typeof(ω̃)()
     ω⃗ = typeof(iω̃⃗)()
     for a in keys(ω̃)
@@ -119,13 +119,13 @@ end
 """
 Class of FMT weights for use in [`FMTFunctional`](@ref)s.
 """
-struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},S,A⃗<:AbstractArray{<:SVector{S,T}}}
+struct FMTWeights{T<:Real,Geom<:AbstractGeometry{T},Tuple1,Tuple2,A<:AbstractArray{T},S,A⃗<:AbstractArray{<:SVector{S,T}}}
     geom::Geom
     σ::T  # size of hard particle
     ω::Dict{Int,A}  # scalar weigth functions
     ω⃗::Dict{Int,A⃗}  # vectorial weight functions
-    linindep_keys_scalar::Vector{Int}  # keys of linearly independent scalar weight functions
-    linindep_keys_vectorial::Vector{Int}  # keys of linearly independent vectorial weight functions
+    linindep_keys_scalar::Tuple1  # keys of linearly independent scalar weight functions
+    linindep_keys_vectorial::Tuple2  # keys of linearly independent vectorial weight functions
     δn_δρ::Dict{Int,A}  # functional derivatives of scalar weighted densities
     δn⃗_δρ::Dict{Int,A⃗}  # functional derivatives of vectorial weighted densities
 end
@@ -157,8 +157,8 @@ function FMTWeights(geom::CartesianGeometry{1}; σ::Real=1)
         ω[a] = ω_funcs[a].(xs)
         ω[a][2:end] += reverse(ω[a])[1:end-1]
     end
-    linindep_keys_scalar = [0, 3]
-    linindep_keys_vectorial = Int[]
+    linindep_keys_scalar = (0, 3)
+    linindep_keys_vectorial = ()
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)()
     FMTWeights(geom, σ, ω, ω⃗, linindep_keys_scalar, linindep_keys_vectorial, δn_δρ, δn⃗_δρ)
@@ -166,8 +166,8 @@ end
 
 function FMTWeights(geom::PlanarGeometry; σ::Real=1, kwargs...)
     ω, ω⃗ = weight_functions_projected(geom.zs, geom.dz, σ / 2)
-    linindep_keys_scalar = [2, 3]
-    linindep_keys_vectorial = [2]
+    linindep_keys_scalar = (2, 3)
+    linindep_keys_vectorial = (2)
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
     map!(-, values(δn⃗_δρ))
@@ -176,8 +176,8 @@ end
 
 function FMTWeights(geom::SphericalShellGeometry; σ::Real=1, kwargs...)
     ω, ω⃗ = weight_functions_projected(geom.rs, geom.dr, σ / 2; kwargs...)
-    linindep_keys_scalar = [2, 3]
-    linindep_keys_vectorial = [2]
+    linindep_keys_scalar = (2, 3)
+    linindep_keys_vectorial = (2)
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
     map!(-, values(δn⃗_δρ))
@@ -188,8 +188,8 @@ function FMTWeights(geom::SphericalGeometry; σ::Real=1, weight_construction=:fr
     weight_constructions = [:from_Fourier, :from_projected]
     weight_construction ∈ weight_constructions || throw(ArgumentError("weight_construction must be ∈ $weight_constructions"))
     ω, ω⃗ = weight_functions_radial(geom.rs, geom.dr, σ / 2; weight_construction, kwargs...)
-    linindep_keys_scalar = [2, 3]
-    linindep_keys_vectorial = [2]
+    linindep_keys_scalar = (2, 3)
+    linindep_keys_vectorial = (2)
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
     map!(-, values(δn⃗_δρ))
@@ -198,8 +198,8 @@ end
 
 function FMTWeights(geom::CartesianGeometry{3}; σ::Real=1, kwargs...)
     ω, ω⃗ = weight_functions_Cartesian(coordinate_axes(geom), σ / 2; kwargs...)
-    linindep_keys_scalar = [2, 3]
-    linindep_keys_vectorial = [2]
+    linindep_keys_scalar = (2, 3)
+    linindep_keys_vectorial = (2)
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = deepcopy(ω⃗)
     map!(-, values(δn⃗_δρ))
@@ -319,7 +319,7 @@ const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1}} = FMTFunctional{T,Ge
 
 Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976)] for hard rods with size `σ` in the one-dimensional geometry `geom`.
 """
-PercusFunctional(geom::AbstractGeometry{<:Real,1}; σ::Real=1, kwargs...) = PercusFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
+PercusFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,1}} = PercusFunctional{T,Geom}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
     Φ .= Φ1(n, n⃗)
@@ -338,19 +338,30 @@ const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
-RosenfeldFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = RosenfeldFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
+RosenfeldFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = RosenfeldFunctional{T,Geom}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
     Φ .= Φ1(n, n⃗) .+ Φ2(n, n⃗) .+ Φ3(n, n⃗)
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n⃗)
-    ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
-    ∂Φ_∂n[1] .= ∂Φ2_∂n1(n, n⃗)
-    ∂Φ_∂n[2] .= ∂Φ2_∂n2(n, n⃗) .+ ∂Φ3_∂n2(n, n⃗)
-    ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗) .+ ∂Φ2_∂n3(n, n⃗) .+ ∂Φ3_∂n3(n, n⃗)
-    ∂Φ_∂n⃗[1] .= ∂Φ2_∂n⃗1(n, n⃗)
-    ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ ∂Φ3_∂n⃗2(n, n⃗)
+    @. ∂Φ_∂n[0] = -log(1 - n[3])
+    @. ∂Φ_∂n[1] = n[2] / (1 - n[3])
+    @. ∂Φ_∂n[2] = n[1] / (1 - n[3]) +
+                  (n[2]^2 - n⃗[2] ⋅ n⃗[2]) / (8π * (1 - n[3])^2)
+    @. ∂Φ_∂n[3] = n[0] / (1 - n[3]) +
+                  (n[1] * n[2] - n⃗[1] ⋅ n⃗[2]) / (1 - n[3])^2 +
+                  (n[2]^3 - 3n[2] * n⃗[2] ⋅ n⃗[2]) / (12π * (1 - n[3])^3)
+    @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
+    @. ∂Φ_∂n⃗[2] = -n⃗[1] / (1 - n[3]) -
+                   n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+
+    # ∂Φ_∂n[0] .= ∂Φ1_∂n0(n, n⃗)
+    # ∂Φ_∂n[1] .= ∂Φ2_∂n1(n, n⃗)
+    # ∂Φ_∂n[2] .= ∂Φ2_∂n2(n, n⃗) .+ ∂Φ3_∂n2(n, n⃗)
+    # ∂Φ_∂n[3] .= ∂Φ1_∂n3(n, n⃗) .+ ∂Φ2_∂n3(n, n⃗) .+ ∂Φ3_∂n3(n, n⃗)
+    # ∂Φ_∂n⃗[1] .= ∂Φ2_∂n⃗1(n, n⃗)
+    # ∂Φ_∂n⃗[2] .= ∂Φ2_∂n⃗2(n, n⃗) .+ ∂Φ3_∂n⃗2(n, n⃗)
 end
 
 const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBear}
@@ -360,7 +371,7 @@ const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T
 
 Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = WhiteBearFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
+WhiteBearFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearFunctional{T,Geom}(geom; σ, kwargs...)
 
 f3(n3) = @. 2 * (n3 + (1 - n3)^2 * log(1 - n3)) / (3 * n3^2)
 df3_dn3(n3) = @. 2 * (n3 * (n3 - 2) - 2 * (1 - n3) * log(1 - n3)) / (3 * n3^3)
@@ -385,7 +396,7 @@ const WhiteBearMkIIFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunction
 
 Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearMkIIFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1, kwargs...) = WhiteBearMkIIFunctional{floattype(geom),typeof(geom)}(geom; σ, kwargs...)
+WhiteBearMkIIFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearMkIIFunctional{T,Geom}(geom; σ, kwargs...)
 
 ϕ2(n3, logresult) = @. (2 * n3 - n3^2 + 2 * (1 - n3) * logresult) / n3
 dϕ2_dn3(n3, logresult) = @. -(n3 * (2 + n3) + 2 * logresult) / n3^2

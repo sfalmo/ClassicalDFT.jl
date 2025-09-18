@@ -9,7 +9,11 @@ To cover all cases, the convolution function `conv` must hence be specialized fo
 The signature should thereby follow `conv(::Type{<:AbstractGeometry}, fs::AbstractArray, gs::AbstractArray, args...; kwargs...)`.
 """
 
-conv(geom::AbstractGeometry, fs, gs, args...; kwargs...) = conv(typeof(geom), fs, gs, args...; kwargs...)
+# Some fallbacks
+conv(geom::Geom, fs, gs, args...; kwargs...) where {Geom<:AbstractGeometry} = conv(Geom, fs, gs, args...; kwargs...)
+
+fft(geom::Geom, fs, args...; kwargs...) where {Geom<:AbstractGeometry} = fft(Geom, fs, args...; kwargs...)
+ifft(geom::Geom, f̃s, args...; kwargs...) where {Geom<:AbstractGeometry} = ifft(Geom, f̃s, args...; kwargs...)
 
 """
     conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
@@ -115,8 +119,8 @@ end
 
 Return an iterator over the Cartesian mesh of ``\\vec{k}`` vectors in Fourier space, which correspond to the `D`-dimensional Cartesian real-space axes `rs`.
 """
-function k⃗s_mesh(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector}) where {D,Geom<:CartesianGeometry{D}}
-    Iterators.map(SVector{D}, Iterators.product(ks_axes(Geom, rs_axes)...))
+function k⃗s_mesh(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector}) where {D,T,Geom<:CartesianGeometry{D,T}}
+    Iterators.map(SVector{D,T}, Iterators.product(ks_axes(Geom, rs_axes)...))
 end
 
 function fft(::Type{Geom}, fs::AbstractArray{T,D}) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}}
@@ -137,9 +141,6 @@ function ifft(::Type{Geom}, f̃⃗s::AbstractArray{ComplexVec,D}, dim1::Int) whe
     reinterpret(reshape, SVector{D,T}, irfft(f̃s, dim1, 2:D))
 end
 
-fft(geom::CartesianGeometry, fs) = fft(typeof(geom), fs)
-ifft(geom::CartesianGeometry, f̃s) = ifft(typeof(geom), f̃s)
-
 """
     conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
 
@@ -147,7 +148,7 @@ Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-d
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
 """
-function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:AbstractFloat,D}, dr::Real=1; convplan_scalar=Convplan(fs), _...) where {D,Geom<:CartesianGeometry{D}}
+function conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, gs::AbstractArray{T,D}, dr::Real=1; convplan_scalar=Convplan(fs), _...) where {D,T<:AbstractFloat}
     f̃s = convplan_scalar.f̃s
     g̃s = convplan_scalar.g̃s
     result = convplan_scalar.result
@@ -160,7 +161,7 @@ function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractAr
     result
 end
 
-function conv(::Type{Geom}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
+function conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
     ComplexVec = SVector{D,Complex{T}}
     f̃s = convplan_scalar.f̃s
     g̃s = convplan_vector.g̃s
@@ -174,9 +175,9 @@ function conv(::Type{Geom}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D},
     reinterpret(reshape, Vec, result)
 end
 
-conv(::Type{Geom}, f⃗s::AbstractArray{<:SVector{D},D}, gs::AbstractArray{<:AbstractFloat,D}, dr::Real=1; kwargs...) where {D,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
+conv(::Type{Geom}, f⃗s::AbstractArray{<:SVector{D,T},D}, gs::AbstractArray{T,D}, dr::Real=1; kwargs...) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
 
-function conv(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(similar(f⃗s, T)), convplan_vector=Convplan(f⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
+function conv(::Type{<:CartesianGeometry{D}}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(similar(f⃗s, T)), convplan_vector=Convplan(f⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
     ComplexVec = SVector{D,Complex{T}}
     f̃s = convplan_vector.f̃s
     g̃s = convplan_vector.g̃s
@@ -255,7 +256,7 @@ ks_axes(::Type{<:SphericalGeometry}, rs_axes::NTuple{1,<:AbstractVector{<:Real}}
     fft(::Type{<:SphericalGeometry}, fs::AbstractVector, rs::AbstractVector, ks::AbstractVector=ks_axes(SphericalGeometry, rs))
 
 Evaluate the Fourier transform of the spherically symmetric function `fs` given on the radial grid `rs` starting at the origin at half-bin intervals (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
-The result is given on the corresponding radial grid in Fourier space, see [`ks_axis`](@ref).
+The result is given on the corresponding radial grid in Fourier space, see [`ks_axes`](@ref).
 This transform is also known as: spherical Bessel transform, Fourier-Bessel transform, Hankel transform of order 1/2
 
 Elements of `fs` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f(r) \\hat{e}_r``).
@@ -301,9 +302,6 @@ function ifft(::Type{<:SphericalGeometry}, if̃⃗s::AbstractVector{Vec}, rs::Ab
     reinterpret(Vec, fs)
 end
 
-fft(geom::SphericalGeometry, fs, rs=geom.rs, ks=ks_axes(SphericalGeometry, rs)) = fft(typeof(geom), fs, rs, ks)
-ifft(geom::SphericalGeometry, f̃s, rs=geom.rs, ks=ks_axes(SphericalGeometry, rs)) = ifft(typeof(geom), f̃s, rs, ks)
-
 """
     conv(::Type{<:SphericalGeometry}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector; kwargs...)
 
@@ -312,7 +310,7 @@ The convolution is evaluated in Fourier space using the convolution theorem.
 
 Elements of both `fs` and `gs` can be scalar (for scalar functions ``a(r)``) or `SVector`s (for vectorial functions ``\\vec{a}(r) = a(r) \\hat{e}_r``).
 
-See also [`SphericalGeometry`](@ref), [`conv_1d`](@ref).
+See also [`SphericalGeometry`](@ref).
 """
 function conv(::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
     ifft(Geom, fft(Geom, fs, rs) .* fft(Geom, gs, rs), rs)

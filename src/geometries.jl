@@ -63,9 +63,9 @@ Return an iterator over the coordinate mesh of `geom`.
 If only the size of the mesh is required, use [`coordinate_size`](@ref).
 To obtain the coordinate axes, see [`coordinate_axes`](@ref).
 """
-function coordinate_mesh(geom::AbstractGeometry)
+function coordinate_mesh(geom::AbstractGeometry{T}) where {T}
     rs_axes = coordinate_axes(geom)
-    Iterators.map(SVector, Iterators.product(rs_axes...))
+    Iterators.map(SVector{length(rs_axes),T}, Iterators.product(rs_axes...))
 end
 
 """
@@ -180,9 +180,8 @@ function integrate_func(geom::CartesianGeometry)
     fs -> sum(fs) .* dr
 end
 
-function conv_func(geom::CartesianGeometry{D,T}) where {D,T}
+function conv_func(geom::Geom) where {D,T,Geom<:CartesianGeometry{D,T}}
     dr = prod(geom.dr⃗)
-    Geom = typeof(geom)
     r⃗s = collect(coordinate_mesh(geom))
     convplan_vector = Convplan(r⃗s)
     convplan_scalar = Convplan(similar(r⃗s, T))
@@ -190,10 +189,9 @@ function conv_func(geom::CartesianGeometry{D,T}) where {D,T}
 end
 
 function conv_func(geom::CartesianGeometry{1}; mode=:fft)
-    Geom = typeof(geom)
     dx = geom.dr⃗[1]
     convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
-    (fs, gs) -> conv(Geom, fs, gs, dx; mode, convplan)
+    (fs, gs) -> conv(CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
@@ -313,17 +311,15 @@ isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
 function conv_func(geom::SphericalGeometry)
-    Geom = typeof(geom)
     rs = geom.rs
     # TODO: convplan
-    (fs, gs) -> conv(Geom, fs, gs, rs)
+    (fs, gs) -> conv(SphericalGeometry, fs, gs, rs)
 end
 
 function conv_func(geom::SphericalShellGeometry; mode=:fft)
-    Geom = typeof(geom)
     rs = geom.rs
     convplan = mode == :fft ? Convplan(geom.rs) : nothing
-    (fs, gs) -> conv(Geom, fs, gs, rs; mode, convplan)
+    (fs, gs) -> conv(SphericalShellGeometry, fs, gs, rs; mode, convplan)
 end
 
 function ensure_padding!(geom::SphericalGeometry, pad::Real)

@@ -77,7 +77,7 @@ function LennardJonesMeanFieldFunctional(geom::CartesianGeometry{1}; σ::Real=1,
 end
 
 function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
-    if typeof(geom) <: SphericalShellGeometry
+    if geom isa SphericalShellGeometry
         rcut <= 2 * geom.R_inner || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * R_inner"))
     end
     function ϕ_LJ_att_integratedout(r; σ, ϵ, rcut)

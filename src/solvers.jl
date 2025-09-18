@@ -149,7 +149,7 @@ The function returns a NamedTuple with the following keys:
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0, T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=AbstractCallback[])
+function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0, T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, callbacks::Union{<:Tuple{Vararg{AbstractCallback}},<:AbstractVector{<:AbstractCallback}}=())
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
@@ -157,8 +157,9 @@ function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Fun
         error("specify only one of μ or ρ̄")
     end
     if callbacks isa AbstractCallback
-        callbacks = [callbacks]
+        callbacks = (callbacks,)
     end
+    callbacks = tuple(callbacks...)
     geom = geometry(functional)
     Vext = init_array(Vext, geom)
     ρ = init_array(ρ_init, geom)
