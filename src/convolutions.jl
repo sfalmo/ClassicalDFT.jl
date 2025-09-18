@@ -1,7 +1,15 @@
 """
 Many useful identities and numerical tricks for Fourier transformations and convolutions in various coordinate systems can be found in:
 R. Stierle et al., [Fluid Ph. Equilib. **504**, 112306](https://doi.org/10.1016/j.fluid.2019.112306) (2020)
+
+The implementation strategy is as follows:
+For the various geometries, we need methods to evaluate the convolution of discretized functions `fs` and `gs` given on the numerical grid of the respective geometry.
+These functions may be scalar or vectorial, i.e. the arrays may have element type `<:AbstractFloat` or `<:SVector`.
+To cover all cases, the convolution function `conv` must hence be specialized for the geometry type and for the different combinations of scalar or vectorial `fs` and `gs`.
+The signature should thereby follow `conv(::Type{<:AbstractGeometry}, fs::AbstractArray, gs::AbstractArray, args...; kwargs...)`.
 """
+
+conv(geom::AbstractGeometry, fs, gs, args...; kwargs...) = conv(typeof(geom), fs, gs, args...; kwargs...)
 
 """
     conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
@@ -19,6 +27,10 @@ function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{
     result .* dx
 end
 
+function rfft_size(fs::AbstractArray{<:AbstractFloat,D}, dims=1:ndims(fs)) where {D}
+    NTuple{D}((size(fs, d) for d in 1:dims[1]-1)..., size(fs, dims[1]) ÷ 2 + 1, (size(fs, d) for d in dims[1]+1:D)...)
+end
+
 """
     Convplan(fs::AbstractVector{<:AbstractFloat})
 
@@ -26,20 +38,20 @@ Plan a one-dimensional FFT convolution for functions matching the shape and type
 
 See also [`conv_1d_fft`](@ref).
 """
-struct Convplan{P1<:FFTW.Plan,P2<:FFTW.Plan,T<:AbstractFloat,Ac<:AbstractArray{<:Complex{T}},Ar<:AbstractArray{T}}
-    rfft_plan::P1
-    irfft_plan::P2
-    f̃s::Ac
-    g̃s::Ac
-    result::Ar
+struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayReal<:AbstractArray{T,D},ArrayComplex<:AbstractArray{<:Complex{T},D}}
+    rfft_plan::Plan1
+    irfft_plan::Plan2
+    f̃s::ArrayComplex
+    g̃s::ArrayComplex
+    result::ArrayReal
 end
 
-function Convplan(fs::AbstractVector{<:AbstractFloat})
-    rfft_plan = plan_rfft(copy(fs)) # just to be safe, allegedly plan_fft might overwrite fs
-    f̃s = zeros(complex(eltype(fs)), length(fs) ÷ 2 + 1)
-    g̃s = copy(f̃s)
-    irfft_plan = plan_irfft(f̃s, length(fs))
-    result = zero(fs)
+function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs))
+    rfft_plan = plan_rfft(fs)
+    f̃s = similar(fs, complex(eltype(fs)), rfft_size(fs, dims))
+    irfft_plan = plan_irfft(f̃s, size(fs, dims[1]))
+    g̃s = similar(f̃s)
+    result = similar(fs)
     Convplan(rfft_plan, irfft_plan, f̃s, g̃s, result)
 end
 
@@ -108,7 +120,7 @@ function k⃗s_mesh(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector}) where {D,
     Iterators.map(SVector{D}, Iterators.product(ks_axes(Geom, rs_axes)...))
 end
 
-function fft(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}) where {D,Geom<:CartesianGeometry{D}}
+function fft(::Type{Geom}, fs::AbstractArray{T,D}) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}}
     rfft(fs)
 end
 
@@ -130,17 +142,17 @@ fft(geom::CartesianGeometry, fs) = fft(typeof(geom), fs)
 ifft(geom::CartesianGeometry, f̃s) = ifft(typeof(geom), f̃s)
 
 """
-    conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real)
+    conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
 
-Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-dimensional Cartesian grid with axes `rs`.
+Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-dimensional Cartesian grid with discretization volume `dr`.
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
 """
-function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:Union{<:AbstractFloat,<:SVector{D}},D}, dr::Real) where {D,Geom<:CartesianGeometry{D}}
+function conv(::Type{Geom}, fs::AbstractArray{<:AbstractFloat,D}, gs::AbstractArray{<:Union{<:AbstractFloat,<:SVector{D}},D}, dr::Real=1) where {D,Geom<:CartesianGeometry{D}}
     ifft(Geom, fft(Geom, fs) .* fft(Geom, gs), size(fs, 1)) .* dr
 end
 
-function conv(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real) where {D,Vec<:SVector{D},Geom<:CartesianGeometry{D}}
+function conv(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1) where {D,Vec<:SVector{D},Geom<:CartesianGeometry{D}}
     ifft(Geom, fft(Geom, f⃗s) .⋅ fft(Geom, g⃗s), size(f⃗s, 1)) .* dr
 end
 
