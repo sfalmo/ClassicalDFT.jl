@@ -47,16 +47,16 @@ struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayReal<:
     result::ArrayReal
 end
 
-function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs))
-    rfft_plan = plan_rfft(fs, dims)
+function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs); plan_fft_flags=FFTW.ESTIMATE)
+    rfft_plan = plan_rfft(fs, dims; flags=plan_fft_flags)
     f̃s = similar(fs, complex(eltype(fs)), AbstractFFTs.rfft_output_size(fs, dims))
-    irfft_plan = plan_irfft(f̃s, size(fs, dims[1]), dims)
+    irfft_plan = plan_irfft(f̃s, size(fs, dims[1]), dims; flags=plan_fft_flags)
     g̃s = similar(f̃s)
     result = similar(fs)
     Convplan(rfft_plan, irfft_plan, f̃s, g̃s, result)
 end
 
-Convplan(f⃗s::AbstractArray{<:SVector{D,T},D}) where {D,T<:AbstractFloat} = Convplan(reinterpret(reshape, T, f⃗s), 2:D+1)
+Convplan(f⃗s::AbstractArray{<:SVector{D,T},D}; kwargs...) where {D,T<:AbstractFloat} = Convplan(reinterpret(reshape, T, f⃗s), 2:D+1; kwargs...)
 
 """
     conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
@@ -108,7 +108,7 @@ end
 """
     ks_axes(::Type{<:CartesianGeometry{D}}, rs_axes::NTuple{D,<:AbstractVector})
 
-Return the Cartesian axes in Fourier space, which correspond to the `D`-dimensional Cartesian real-space axes `rs`.
+Return the Cartesian axes in Fourier space, which correspond to the `D`-dimensional Cartesian real-space axes `rs_axes`.
 """
 function ks_axes(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector}) where {D,Geom<:CartesianGeometry{D}}
     NTuple{D}((rfftfreq(length(rs_axes[1]), 1 / (rs_axes[1][2] - rs_axes[1][1])), (fftfreq(length(rs_axes[d]), 1 / (rs_axes[d][2] - rs_axes[d][1])) for d in 2:D)...))
@@ -117,28 +117,28 @@ end
 """
     k⃗s_mesh(::Type{<:CartesianGeometry{D}}, rs_axes::NTuple{D,<:AbstractVector})
 
-Return an iterator over the Cartesian mesh of ``\\vec{k}`` vectors in Fourier space, which correspond to the `D`-dimensional Cartesian real-space axes `rs`.
+Return an iterator over the Cartesian mesh of ``\\vec{k}`` vectors in Fourier space, which correspond to the `D`-dimensional Cartesian real-space axes `rs_axes`.
 """
-function k⃗s_mesh(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector}) where {D,T,Geom<:CartesianGeometry{D,T}}
+function k⃗s_mesh(::Type{Geom}, rs_axes::NTuple{D,<:AbstractVector{T}}) where {D,T,Geom<:CartesianGeometry{D}}
     Iterators.map(SVector{D,T}, Iterators.product(ks_axes(Geom, rs_axes)...))
 end
 
-function fft(::Type{Geom}, fs::AbstractArray{T,D}) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}}
-    rfft(fs)
+function fft(::Type{Geom}, fs::AbstractArray{T,D}, dims=1:D) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}}
+    rfft(fs, dims)
 end
 
-function ifft(::Type{Geom}, f̃s::AbstractArray{<:Complex,D}, dim1::Int) where {D,Geom<:CartesianGeometry{D}}
-    irfft(f̃s, dim1)
+function ifft(::Type{Geom}, f̃s::AbstractArray{<:Complex,D}, dim1::Int, dims=1:D) where {D,Geom<:CartesianGeometry{D}}
+    irfft(f̃s, dim1, dims)
 end
 
-function fft(::Type{Geom}, f⃗s::AbstractArray{Vec,D}) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
+function fft(::Type{Geom}, f⃗s::AbstractArray{Vec,D}, dims=1:D) where {D,T<:AbstractFloat,Vec<:SVector{D,T},Geom<:CartesianGeometry{D}}
     fs = reinterpret(reshape, T, f⃗s)
-    reinterpret(reshape, SVector{D,Complex{T}}, rfft(fs, 2:D))
+    reinterpret(reshape, SVector{D,Complex{T}}, rfft(fs, dims.+1))
 end
 
-function ifft(::Type{Geom}, f̃⃗s::AbstractArray{ComplexVec,D}, dim1::Int) where {D,T<:AbstractFloat,ComplexVec<:SVector{D,Complex{T}},Geom<:CartesianGeometry{D}}
+function ifft(::Type{Geom}, f̃⃗s::AbstractArray{ComplexVec,D}, dim1::Int, dims=1:D) where {D,T<:AbstractFloat,ComplexVec<:SVector{D,Complex{T}},Geom<:CartesianGeometry{D}}
     f̃s = reinterpret(reshape, Complex{T}, f̃⃗s)
-    reinterpret(reshape, SVector{D,T}, irfft(f̃s, dim1, 2:D))
+    reinterpret(reshape, SVector{D,T}, irfft(f̃s, dim1, dims.+1))
 end
 
 """

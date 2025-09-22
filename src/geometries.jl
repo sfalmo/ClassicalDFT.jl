@@ -82,6 +82,7 @@ coordinate_labels(geom::AbstractGeometry) = coordinate_labels(typeof(geom))
 Return the integration function of the geometry `geom`.
 """
 integrate_func(geom::AbstractGeometry)
+integrate(geom::AbstractGeometry, args...; kwargs...) = integrate_func(geom)(args...; kwargs...)
 
 """
     conv_func(geom::AbstractGeometry; kwargs...)
@@ -180,11 +181,11 @@ function integrate_func(geom::CartesianGeometry)
     fs -> sum(fs) .* dr
 end
 
-function conv_func(geom::Geom) where {D,T,Geom<:CartesianGeometry{D,T}}
+function conv_func(geom::Geom; plan_fft_flags=FFTW.ESTIMATE) where {D,T,Geom<:CartesianGeometry{D,T}}
     dr = prod(geom.dr⃗)
     r⃗s = collect(coordinate_mesh(geom))
-    convplan_vector = Convplan(r⃗s)
-    convplan_scalar = Convplan(similar(r⃗s, T))
+    convplan_vector = Convplan(r⃗s; plan_fft_flags)
+    convplan_scalar = Convplan(similar(r⃗s, T); plan_fft_flags)
     (fs, gs) -> conv(Geom, fs, gs, dr; convplan_scalar, convplan_vector)
 end
 

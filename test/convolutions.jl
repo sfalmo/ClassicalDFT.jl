@@ -79,6 +79,7 @@ using LinearAlgebra
 
             result = ifft(SphericalGeometry, fft(SphericalGeometry, f⃗s, rs), rs)
             diff = reinterpret(eltype(fs), result .- f⃗s)
+            # The spherical fft of vectorial quantities introduces some numerical artifacts for small r
             @test maximum(abs, diff[rs.<0.1]) < 1e-2
             @test maximum(abs, diff[rs.>0.1 .&& rs.<1.0]) < 1e-5
             @test maximum(abs, diff[rs.>1.0]) < 1e-7
@@ -173,10 +174,13 @@ using LinearAlgebra
 
         @testset "forward-backward transform" begin
             @test maximum(abs, fs .- ifft(CartesianGeometry{1}, fft(CartesianGeometry{1}, fs), length(fs))) < 1e-14
+            @test maximum(abs, fs3d .- ifft(CartesianGeometry{3}, fft(CartesianGeometry{3}, fs3d), size(fs3d, 1))) < 1e-14
         end
 
         @testset "1D vs. 3D" begin
-            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3,eltype(fs3d)}, fs3d, gs3d, dx * dy * dz)[:, 1, 1]) < 1e-14
+            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3}, fs3d, gs3d, dx * dy * dz)[:, 1, 1]) < 1e-14
+            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3}, permutedims(fs3d, (3, 1, 2)), permutedims(gs3d, (3, 1, 2)), dx * dy * dz)[1, :, 1]) < 1e-14
+            @test maximum(abs, conv(CartesianGeometry{1}, fs, gs, dx) .- conv(CartesianGeometry{3}, permutedims(fs3d, (2, 3, 1)), permutedims(gs3d, (2, 3, 1)), dx * dy * dz)[1, 1, :]) < 1e-14
         end
     end
 end

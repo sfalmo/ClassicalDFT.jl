@@ -191,11 +191,21 @@ using Test
         end
 
         @testset "3D vs. planar" begin
+            L = 5
+            dz = 0.01
             T, μ = 1.0, 3.0
-            geom_3d = CartesianGeometry{3}([5, 5, 10], [0.05, 0.05, 0.05])
+
+            geom_3d = CartesianGeometry{3}([L, 2, 2], dz; boundary=[:walls, :periodic, :periodic])
             functional_3d = RosenfeldFunctional(geom_3d)
             println("3D")
             ρ_3d = solve(functional_3d; T, μ).ρ
+
+            geom_planar = PlanarGeometry(L, dz; boundary=:walls)
+            functional_planar = RosenfeldFunctional(geom_planar)
+            println("planar")
+            ρ_planar = solve(functional_planar; T, μ).ρ
+
+            @test maximum(abs, ρ_planar .- ρ_3d[:,1,1]) < 2e-4
         end
     end
 end
