@@ -44,7 +44,7 @@ end
 Construct the scalar and vectorial weight functions in Fourier space for the given ``\\vec{k}``-coordinate mesh `k⃗s` and particle radius `R`.
 """
 function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) where {D,T<:Real,Vec<:SVector{D,T},A⃗<:AbstractArray{Vec}}
-    k⃗max = abs.(k⃗s[end,end÷2+1,end÷2+1])
+    k⃗max = reduce((k⃗1, k⃗2) -> max.(abs.(k⃗1), abs.(k⃗2)), k⃗s)
     lanczos = [prod(sinc.(k⃗ ./ k⃗max)) .^ p_lanczos for k⃗ in k⃗s]
     ks = norm.(k⃗s)
     ω̃ = Dict{Int,typeof(ks)}()
