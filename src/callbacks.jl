@@ -88,5 +88,6 @@ The remaining keyword arguments are forwarded to [`plot`](https://docs.juliaplot
 
 !!! note
     [`Plots`](https://docs.juliaplots.org/stable/) must be installed and loaded to use this callback.
+    The [backends](https://docs.juliaplots.org/stable/backends/) `GR`, `PythonPlot`, and `PlotlyJS` are supported.
 """
 PlotCallback(args...; kwargs...) = error("Plots must be installed and loaded to use PlotCallback")
