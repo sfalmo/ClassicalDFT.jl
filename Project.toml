@@ -10,10 +10,12 @@ Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [weakdeps]
+ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
 FixedPointAcceleration = "817d07cb-a79a-5c30-9a31-890123675176"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [extensions]
+ClassicalDFTChainRulesCoreExt = "ChainRulesCore"
 ClassicalDFTFixedPointAccelerationExt = "FixedPointAcceleration"
 ClassicalDFTPlotsExt = "Plots"
 
