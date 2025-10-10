@@ -17,9 +17,11 @@ using Test
     function Z(functional, ρb, T)
         V = ClassicalDFT.volume(geometry(functional))
         Fexc = Fexc_func(functional)
-        c1 = c1_func(functional)
+        c1! = c1!_func(functional)
         ρ = zeros(coordinate_size(geometry(functional))) .+ ρb
-        (1 - c1(ρ, T)[1]) - Fexc(ρ, T) / (V * T * ρb)
+        c1 = zero(ρ)
+        c1!(c1, ρ, T)
+        (1 - c1[1]) - Fexc(ρ, T) / (V * T * ρb)
     end
 
     function HR(boundary=:walls, σ=1.0)

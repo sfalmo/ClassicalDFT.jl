@@ -5,7 +5,7 @@ using LinearAlgebra
 
 @testset "Convolutions" begin
     @testset "1D" begin
-        using ClassicalDFT: conv_1d_direct, conv_1d_fft
+        using ClassicalDFT: conv_1d_direct!, conv_1d_fft!
 
         dz = 0.01
         L = 10
@@ -19,39 +19,12 @@ using LinearAlgebra
         gs[zs.<R2] .= 1.0
         gs[zs.≈R2] .= 0.5
 
-        @test all(conv_1d_direct(fs, gs, dz) .≈ conv_1d_fft(fs, gs, dz))
-    end
+        result_direct = zero(fs)
+        result_fft = zero(fs)
+        conv_1d_direct!(result_direct, fs, gs, dz)
+        conv_1d_fft!(result_fft, fs, gs, dz)
 
-    @testset "convplan" begin
-        using ClassicalDFT: conv_1d_fft, Convplan
-
-        dx = 0.01
-        L = 10
-        xs = dx/2:dx:L
-        R1 = 1.0
-        fs = zero(xs)
-        fs[xs.<R1] .= 1.0
-        fs[xs.≈R1] .= 0.5
-        R2 = 0.7
-        gs = zero(xs)
-        gs[xs.<R2] .= 1.0
-        gs[xs.≈R2] .= 0.5
-        R3 = 0.5
-        hs = zero(xs)
-        hs[xs.<R3] .= 1.0
-        hs[xs.≈R3] .= 0.5
-
-        convplan = Convplan(xs)
-
-        result_plan = zero(xs)
-        result_plan .+= conv_1d_fft(fs, gs, dx; convplan)
-        result_plan .+= conv_1d_fft(fs, hs, dx; convplan)
-
-        result_no_plan = zero(xs)
-        result_no_plan .+= conv_1d_fft(fs, gs, dx)
-        result_no_plan .+= conv_1d_fft(fs, hs, dx)
-
-        @test maximum(abs, result_plan .- result_no_plan) < 1e-14
+        @test maximum(abs, result_direct .- result_fft) < 1e-14
     end
 
     @testset "spherical" begin
@@ -98,7 +71,9 @@ using LinearAlgebra
             end
 
             reference = sphere_intersection.(rs; R1, R2)
-            result = conv_func(geom)(fs, gs)
+            conv! = conv!_func(geom)
+            result = similar(reference)
+            conv!(result, fs, gs)
             diff = reference .- result
             @test maximum(abs, diff) < 1e-4
         end

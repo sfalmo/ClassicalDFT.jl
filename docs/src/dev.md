@@ -27,7 +27,7 @@ Your custom functional `MyFunctional{T,Geom}` must be a concrete subtype of `Abs
 The fields `geom::Geom` and `σ::T` are required and should be set respectively to the considered geometry and the particle size.
 The constructor should have the signature `MyFunctional(geom::AbstractGeometry; σ::Real=1, <further keyword arguments>)` and it may dispatch on concrete geometries, if necessary.
 
-To make the functional work in a classical DFT calculation, the functions [`Fexc_func`](@ref) and [`c1_func`](@ref) must be specialized on your concrete functional type.
+To make the functional work in a classical DFT calculation, the functions [`Fexc_func`](@ref) and [`c1!_func`](@ref) must be specialized on your concrete functional type.
 The following is a rough sketch of a functional implementing the local density approximation (LDA), where ``F_\mathrm{exc}[ρ] = \int \mathrm{d}\vec{r} ρ(\vec{r}) f_\mathrm{exc}(ρ(\vec{r}))`` with some function ``f_\mathrm{exc}(\rho)`` that depends on the local density value.
 
 ```julia
@@ -62,15 +62,15 @@ function Fexc_func(functional::LDAFunctional)
     end
 end
 
-function c1_func(functional::LDAFunctional)
-    function c1(ρ::AbstractArray, T::Real=1)
-        .-(fexc.(functional, ρ) .+ ρ .* dfexc_dρ.(functional, ρ)) ./ T
+function c1!_func(functional::LDAFunctional)
+    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
+        result .= .-(fexc.(functional, ρ) .+ ρ .* dfexc_dρ.(functional, ρ)) ./ T
     end
 end
 ```
 
 !!! note
-    `Fexc_func` and `c1_func` are closures, i.e. a function which returns a function.
+    `Fexc_func` and `c1!_func` are closures, i.e. a function which returns a function.
     This is done for performance reasons:
     As ``c_1(\vec{r}; [\rho], T)`` (and possibly also ``F_\mathrm{exc}([\rho], T)`` or the grand potential) is calculated repeatedly in the iteration of the Euler-Lagrange equation, it is often advisable to preallocate and reuse buffers.
 

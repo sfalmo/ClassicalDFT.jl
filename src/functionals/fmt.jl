@@ -210,14 +210,14 @@ end
 
 geometry(weights::FMTWeights) = weights.geom
 
-function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
+function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv!::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
     ω = weights.ω
     ω⃗ = weights.ω⃗
     for a in weights.linindep_keys_scalar
-        n[a] .= conv(ρ, ω[a])
+        conv!(n[a], ρ, ω[a])
     end
     for a in weights.linindep_keys_vectorial
-        n⃗[a] .= conv(ρ, ω⃗[a])
+        conv!(n⃗[a], ρ, ω⃗[a])
     end
     clamp!(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
     fill_lindep!(n, n⃗, weights)
@@ -252,39 +252,40 @@ end
 
 function Fexc_func(functional::FMTFunctional)
     weights = functional.weights
-    conv = conv_func(geometry(functional))
+    conv! = conv!_func(geometry(functional))
     integrate = integrate_func(geometry(functional))
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
     Φ = zeros(coordinate_size(geometry(functional)))
     function Fexc(ρ::AbstractArray, T::Real=1)
-        weighted_densities!(n, n⃗, weights, conv, ρ)
+        weighted_densities!(n, n⃗, weights, conv!, ρ)
         Φ!(Φ, functional, n, n⃗)
         T * integrate(Φ)
     end
 end
 
-function c1_func(functional::FMTFunctional)
+function c1!_func(functional::FMTFunctional)
     weights = functional.weights
-    conv = conv_func(geometry(functional))
+    conv! = conv!_func(geometry(functional))
     δn_δρ = weights.δn_δρ
     δn⃗_δρ = weights.δn⃗_δρ
     n = deepcopy(weights.ω)
     n⃗ = deepcopy(weights.ω⃗)
     ∂Φ_∂n = deepcopy(n)
     ∂Φ_∂n⃗ = deepcopy(n⃗)
-    result = zeros(coordinate_size(geometry(functional)))
-    function c1(ρ::AbstractArray, T::Real=1)
+    conv_result = zeros(coordinate_size(geometry(functional)))
+    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
         result .= 0
-        weighted_densities!(n, n⃗, weights, conv, ρ)
+        weighted_densities!(n, n⃗, weights, conv!, ρ)
         dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, n, n⃗)
         for a in keys(∂Φ_∂n)
-            result .-= conv(∂Φ_∂n[a], δn_δρ[a])
+            conv!(conv_result, ∂Φ_∂n[a], δn_δρ[a])
+            result .-= conv_result
         end
         for a in keys(∂Φ_∂n⃗)
-            result .-= conv(∂Φ_∂n⃗[a], δn⃗_δρ[a])
+            conv!(conv_result, ∂Φ_∂n⃗[a], δn⃗_δρ[a])
+            result .-= conv_result
         end
-        result
     end
 end
 

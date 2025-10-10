@@ -85,13 +85,13 @@ integrate_func(geom::AbstractGeometry)
 integrate(geom::AbstractGeometry, args...; kwargs...) = integrate_func(geom)(args...; kwargs...)
 
 """
-    conv_func(geom::AbstractGeometry; kwargs...)
+    conv!_func(geom::AbstractGeometry; kwargs...)
 
 Return the convolution function of the geometry `geom`.
 
 Geometry-specific settings can be given in `kwargs`.
 """
-conv_func(geom::AbstractGeometry; kwargs...)
+conv!_func(geom::AbstractGeometry; kwargs...)
 
 """
     isboundary(geom::AbstractGeometry, r⃗)
@@ -141,7 +141,7 @@ Scalar arguments are interpreted to apply equally for each Cartesian axis.
 !!! note
     For reduced geometries in 3D, refer to [`PlanarGeometry`](@ref), [`SphericalGeometry`](@ref), or [`SphericalShellGeometry`](@ref).
 """
-struct CartesianGeometry{D,T} <: AbstractGeometry{T,D}
+struct CartesianGeometry{D,T<:Real} <: AbstractGeometry{T,D}
     L⃗::SVector{D,T}
     dr⃗::SVector{D,T}
     rs_axes::NTuple{D,Vector{T}}
@@ -181,18 +181,18 @@ function integrate_func(geom::CartesianGeometry)
     fs -> sum(fs) .* dr
 end
 
-function conv_func(geom::Geom; plan_fft_flags=FFTW.ESTIMATE) where {D,T,Geom<:CartesianGeometry{D,T}}
+function conv!_func(geom::Geom; plan_fft_flags=FFTW.ESTIMATE) where {D,T,Geom<:CartesianGeometry{D,T}}
     dr = prod(geom.dr⃗)
     r⃗s = collect(coordinate_mesh(geom))
     convplan_vector = Convplan(r⃗s; plan_fft_flags)
     convplan_scalar = Convplan(similar(r⃗s, T); plan_fft_flags)
-    (fs, gs) -> conv(Geom, fs, gs, dr; convplan_scalar, convplan_vector)
+    (result, fs, gs) -> conv!(result, Geom, fs, gs, dr; convplan_scalar, convplan_vector)
 end
 
-function conv_func(geom::CartesianGeometry{1}; mode=:fft)
+function conv!_func(geom::CartesianGeometry{1}; mode=:fft)
     dx = geom.dr⃗[1]
     convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
-    (fs, gs) -> conv(CartesianGeometry{1}, fs, gs, dx; mode, convplan)
+    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
@@ -213,7 +213,7 @@ end
 Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
 All quantities are assumed to depend only on the coordinate ``z`` and to be translationally invariant along the lateral directions ``x`` and ``y``.
 """
-struct PlanarGeometry{T} <: AbstractGeometry{T,3}
+struct PlanarGeometry{T<:Real} <: AbstractGeometry{T,3}
     L::T
     dz::T
     zs::Vector{T}
@@ -237,10 +237,10 @@ function integrate_func(geom::PlanarGeometry)
     fs -> sum(fs) .* dz
 end
 
-function conv_func(geom::PlanarGeometry; mode=:fft)
+function conv!_func(geom::PlanarGeometry; mode=:fft)
     dx = geom.dz
     convplan = mode == :fft ? Convplan(geom.zs) : nothing
-    (fs, gs) -> conv(CartesianGeometry{1}, fs, gs, dx; mode, convplan)
+    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::PlanarGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
@@ -260,7 +260,7 @@ end
 Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:wall`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
-struct SphericalGeometry{T} <: AbstractGeometry{T,3}
+struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}
     R::T
     dr::T
     rs::Vector{T}
@@ -281,7 +281,7 @@ end
 Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `R_inner` and outer radius `R_outer` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
-struct SphericalShellGeometry{T} <: AbstractGeometry{T,3}
+struct SphericalShellGeometry{T<:Real} <: AbstractGeometry{T,3}
     R_inner::T
     R_outer::T
     dr::T
@@ -311,16 +311,16 @@ isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
-function conv_func(geom::SphericalGeometry)
+function conv!_func(geom::SphericalGeometry)
     rs = geom.rs
     # TODO: convplan
-    (fs, gs) -> conv(SphericalGeometry, fs, gs, rs)
+    (result, fs, gs) -> conv!(result, SphericalGeometry, fs, gs, rs)
 end
 
-function conv_func(geom::SphericalShellGeometry; mode=:fft)
+function conv!_func(geom::SphericalShellGeometry; mode=:fft)
     rs = geom.rs
     convplan = mode == :fft ? Convplan(geom.rs) : nothing
-    (fs, gs) -> conv(SphericalShellGeometry, fs, gs, rs; mode, convplan)
+    (result, fs, gs) -> conv!(result, SphericalShellGeometry, fs, gs, rs; mode, convplan)
 end
 
 function ensure_padding!(geom::SphericalGeometry, pad::Real)

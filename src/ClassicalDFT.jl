@@ -17,12 +17,12 @@ include("solvers.jl")
 
 export CartesianGeometry,
     PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
-    total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv_func
+    total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv!_func
 export CompositeFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,
     LennardJonesMeanFieldFunctional,
-    geometry, Fexc_func, c1_func, Ω_func
+    geometry, Fexc_func, Ω_func, c1!_func
 export SleepCallback, PrintCallback, PlotCallback
 export PicardSolver, AndersonSolver, FixedPointAccelerationJLSolver,
     solve

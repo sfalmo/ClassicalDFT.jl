@@ -46,15 +46,15 @@ The returned function has the following signature:
 Fexc_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
-    c1_func(functional::AbstractFunctional)
+    c1!_func(functional::AbstractFunctional)
 
 Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
 
 The returned function has the following signature:
 
-    c1(ρ::AbstractArray, T::Real=1)::AbstractArray
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
 """
-c1_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
+c1!_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
 """
     CompositeFunctional(geom::AbstractGeometry, functionals...)
@@ -105,16 +105,17 @@ function Fexc_func(functional::CompositeFunctional)
     end
 end
 
-function c1_func(functional::CompositeFunctional)
-    c1s = []
+function c1!_func(functional::CompositeFunctional)
+    c1!s = []
     for f in functional.functionals
-        push!(c1s, c1_func(f))
+        push!(c1!s, c1!_func(f))
     end
-    result = zeros(coordinate_size(geometry(functional)))
-    function c1(ρ::AbstractArray, T::Real)
+    c1_result = zeros(coordinate_size(geometry(functional)))
+    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real)
         result .= 0
-        for c1 in c1s
-            result .+= c1(ρ, T)
+        for c1! in c1!s
+            c1!(c1_result, ρ, T)
+            result .+= c1_result
         end
         result
     end

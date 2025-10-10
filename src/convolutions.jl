@@ -5,30 +5,57 @@ R. Stierle et al., [Fluid Ph. Equilib. **504**, 112306](https://doi.org/10.1016/
 The implementation strategy is as follows:
 For the various geometries, we need methods to evaluate the convolution of discretized functions `fs` and `gs` given on the numerical grid of the respective geometry.
 These functions may be scalar or vectorial, i.e. the arrays may have element type `<:AbstractFloat` or `<:SVector`.
-To cover all cases, the convolution function `conv` must hence be specialized for the geometry type and for the different combinations of scalar or vectorial `fs` and `gs`.
-The signature should thereby follow `conv(::Type{<:AbstractGeometry}, fs::AbstractArray, gs::AbstractArray, args...; kwargs...)`.
+To cover all cases, the convolution function `conv!` must hence be specialized for the geometry type and for the different combinations of scalar or vectorial `fs` and `gs`.
+The signature should thereby follow `conv!(result::AbstractArray, ::Type{<:AbstractGeometry}, fs::AbstractArray, gs::AbstractArray, args...; kwargs...)`.
 """
 
 # Some fallbacks
+
+"""
+    conv(fs, gs, args...; kwargs...)
+
+Non-mutating convolution function.
+Allocates an appropriate output array which is populated via [`conv!`](@ref).
+"""
+function conv(Geom::Type, fs::AbstractArray{<:AbstractFloat}, gs::AbstractArray{<:AbstractFloat}, args...; kwargs...)
+    result = similar(fs)
+    conv!(result, Geom, fs, gs, args...; kwargs...)
+    result
+end
+
+function conv(Geom::Type, fs::AbstractArray{<:AbstractFloat}, g⃗s::AbstractArray{<:SVector}, args...; kwargs...)
+    result = similar(g⃗s)
+    conv!(result, Geom, fs, g⃗s, args...; kwargs...)
+    result
+end
+
+conv(Geom::Type, f⃗s::AbstractArray{<:SVector}, gs::AbstractArray{<:AbstractFloat}, args...; kwargs...) = conv(Geom, gs, f⃗s, args...; kwargs...)
+
+function conv(Geom::Type, f⃗s::AbstractArray{Vec}, g⃗s::AbstractArray{Vec}, args...; kwargs...) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
+    result = similar(f⃗s, T)
+    conv!(result, Geom, f⃗s, g⃗s, args...; kwargs...)
+    result
+end
+
+conv!(result, geom::Geom, fs, gs, args...; kwargs...) where {Geom<:AbstractGeometry} = conv!(result, Geom, fs, gs, args...; kwargs...)
 conv(geom::Geom, fs, gs, args...; kwargs...) where {Geom<:AbstractGeometry} = conv(Geom, fs, gs, args...; kwargs...)
 
 fft(geom::Geom, fs, args...; kwargs...) where {Geom<:AbstractGeometry} = fft(Geom, fs, args...; kwargs...)
 ifft(geom::Geom, f̃s, args...; kwargs...) where {Geom<:AbstractGeometry} = ifft(Geom, f̃s, args...; kwargs...)
 
 """
-    conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
+    conv_1d_direct!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
 
 Evaluate a one-dimensional convolution via explicit integration in real space.
 
 `fs` and `gs` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
-function conv_1d_direct(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
-    result = zero(fs)
+function conv_1d_direct!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
+    result .= 0
     l = length(fs)
     for i in eachindex(fs), j in eachindex(gs)
-        result[mod1(i + j - 1, l)] += fs[i] * gs[j]
+        result[mod1(i + j - 1, l)] += fs[i] * gs[j] * dx
     end
-    result .* dx
 end
 
 """
@@ -37,14 +64,13 @@ end
 Plan a convolution along dimensions `dims` for functions matching the shape and type of `fs`.
 The returned struct contains FFT plans and preallocated buffers required for evaluating the convolution in Fourier space.
 
-See also [`conv`](@ref), [`conv_1d_fft`](@ref).
+See also [`conv!`](@ref), [`conv_1d_fft!`](@ref).
 """
-struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayReal<:AbstractArray{T,D},ArrayComplex<:AbstractArray{<:Complex{T},D}}
+struct Convplan{D,T<:AbstractFloat,Plan1<:FFTW.Plan,Plan2<:FFTW.Plan,ArrayComplex<:AbstractArray{<:Complex{T},D}}
     rfft_plan::Plan1
     irfft_plan::Plan2
     f̃s::ArrayComplex
     g̃s::ArrayComplex
-    result::ArrayReal
 end
 
 function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs); plan_fft_flags=FFTW.ESTIMATE)
@@ -52,14 +78,13 @@ function Convplan(fs::AbstractArray{<:AbstractFloat}, dims=1:ndims(fs); plan_fft
     f̃s = similar(fs, complex(eltype(fs)), AbstractFFTs.rfft_output_size(fs, dims))
     irfft_plan = plan_irfft(f̃s, size(fs, dims[1]), dims; flags=plan_fft_flags)
     g̃s = similar(f̃s)
-    result = similar(fs)
-    Convplan(rfft_plan, irfft_plan, f̃s, g̃s, result)
+    Convplan(rfft_plan, irfft_plan, f̃s, g̃s)
 end
 
 Convplan(f⃗s::AbstractArray{<:SVector{D,T},D}; kwargs...) where {D,T<:AbstractFloat} = Convplan(reinterpret(reshape, T, f⃗s), 2:D+1; kwargs...)
 
 """
-    conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
+    conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
 
 Evaluate a one-dimensional convolution via the convolution theorem in Fourier space.
 
@@ -68,41 +93,40 @@ For performance, a `convplan` can be provided.
 
 See also [`Convplan`](@ref).
 """
-function conv_1d_fft(fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
-    # Use in-place functions throughout to avoid allocations
+function conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
+    # Use mutating functions throughout to avoid allocations
     mul!(convplan.f̃s, convplan.rfft_plan, fs)
     mul!(convplan.g̃s, convplan.rfft_plan, gs)
     convplan.f̃s .*= convplan.g̃s
-    mul!(convplan.result, convplan.irfft_plan, convplan.f̃s)
-    convplan.result .*= dx
+    mul!(result, convplan.irfft_plan, convplan.f̃s)
+    result .*= dx
     # Setting values close to the floating point threshold to zero helps numerical stability
-    eps_to_zero!(convplan.result)
-    convplan.result
+    eps_to_zero!(result)
 end
 
 """
-    conv(::Type{<:CartesianGeometry{1}}, fs::AbstractVector, gs::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    conv!(result, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector, gs::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
 
 Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `mode`, which can be `:direct` or `:fft`).
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
 `kwargs` are forwarded to the low-level convolution methods.
 
-See also [`conv_1d_direct`](@ref), [`conv_1d_fft`](@ref).
+See also [`conv_1d_direct!`](@ref), [`conv_1d_fft!`](@ref).
 """
-function conv(::Type{<:CartesianGeometry{1}}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
-    mode == :fft ? conv_1d_fft(fs, gs, dx; kwargs...) : conv_1d_direct(fs, gs, dx; kwargs...)
+function conv!(result::AbstractVector{<:AbstractFloat}, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    mode == :fft ? conv_1d_fft!(result, fs, gs, dx; kwargs...) : conv_1d_direct!(result, fs, gs, dx; kwargs...)
 end
 
-function conv(::Type{Geom}, fs::AbstractVector{<:AbstractFloat}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}} where {Geom<:CartesianGeometry{1}}
+function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{<:AbstractFloat}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}} where {Geom<:CartesianGeometry{1}}
     # The "vectorial" quantities only have one element, so they can be reinterpreted as vectors of scalars
-    reinterpret(Vec, conv(Geom, fs, reinterpret(T, g⃗s), dx; kwargs...))
+    conv!(reinterpret(T, result), Geom, fs, reinterpret(T, g⃗s), dx; kwargs...)
 end
 
-conv(::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) where {Geom<:CartesianGeometry{1}} = conv(Geom, gs, f⃗s, dx; kwargs...)
+conv!(result, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) where {Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)
 
-function conv(::Type{Geom}, f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
-    conv(Geom, reinterpret(T, f⃗s), reinterpret(T, g⃗s), dx; kwargs...)
+function conv!(result::AbstractVector{<:AbstractFloat}, ::Type{Geom}, f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
+    conv!(result, Geom, reinterpret(T, f⃗s), reinterpret(T, g⃗s), dx; kwargs...)
 end
 
 """
@@ -142,58 +166,52 @@ function ifft(::Type{Geom}, f̃⃗s::AbstractArray{ComplexVec,D}, dim1::Int, dim
 end
 
 """
-    conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
+    conv!(result, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
 
 Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-dimensional Cartesian grid with discretization volume `dr`.
 
 Elements of `fs` and `gs` can be scalar or `SVector`s.
 """
-function conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, gs::AbstractArray{T,D}, dr::Real=1; convplan_scalar=Convplan(fs), _...) where {D,T<:AbstractFloat}
+function conv!(result::AbstractArray{T,D}, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, gs::AbstractArray{T,D}, dr::Real=1; convplan_scalar=Convplan(fs), _...) where {D,T<:AbstractFloat}
     f̃s = convplan_scalar.f̃s
     g̃s = convplan_scalar.g̃s
-    result = convplan_scalar.result
     mul!(f̃s, convplan_scalar.rfft_plan, fs)
     mul!(g̃s, convplan_scalar.rfft_plan, gs)
     f̃s .*= g̃s
     mul!(result, convplan_scalar.irfft_plan, f̃s)
     result .*= dr
     eps_to_zero!(result)
-    result
 end
 
-function conv(::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
+function conv!(result::AbstractArray{Vec,D}, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
     ComplexVec = SVector{D,Complex{T}}
     f̃s = convplan_scalar.f̃s
     g̃s = convplan_vector.g̃s
-    result = convplan_vector.result
     mul!(f̃s, convplan_scalar.rfft_plan, fs)
     mul!(g̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, g⃗s))
     reinterpret(reshape, ComplexVec, g̃s) .*= f̃s
-    mul!(result, convplan_vector.irfft_plan, g̃s)
+    mul!(reinterpret(reshape, T, result), convplan_vector.irfft_plan, g̃s)
     result .*= dr
-    eps_to_zero!(result)
-    reinterpret(reshape, Vec, result)
+    eps_to_zero!(reinterpret(reshape, T, result))
 end
 
-conv(::Type{Geom}, f⃗s::AbstractArray{<:SVector{D,T},D}, gs::AbstractArray{T,D}, dr::Real=1; kwargs...) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
+conv!(result::AbstractArray{<:SVector{D,T},D}, ::Type{Geom}, f⃗s::AbstractArray{<:SVector{D,T},D}, gs::AbstractArray{T,D}, dr::Real=1; kwargs...) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
 
-function conv(::Type{<:CartesianGeometry{D}}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(similar(f⃗s, T)), convplan_vector=Convplan(f⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
+function conv!(result::AbstractArray{T,D}, ::Type{<:CartesianGeometry{D}}, f⃗s::AbstractArray{Vec,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(similar(f⃗s, T)), convplan_vector=Convplan(f⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
     ComplexVec = SVector{D,Complex{T}}
     f̃s = convplan_vector.f̃s
     g̃s = convplan_vector.g̃s
     result_Fourier = convplan_scalar.f̃s
-    result = convplan_scalar.result
     mul!(f̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, f⃗s))
     mul!(g̃s, convplan_vector.rfft_plan, reinterpret(reshape, T, g⃗s))
     result_Fourier .= reinterpret(reshape, ComplexVec, g̃s) .⋅ reinterpret(reshape, ComplexVec, f̃s)
     mul!(result, convplan_scalar.irfft_plan, result_Fourier)
     result .*= dr
     eps_to_zero!(result)
-    result
 end
 
 """
-    conv(::Type{<:SphericalShellGeometry}, fs::AbstractVector, ḡs::AbstractVector, rs::AbstractVector; kwargs...)
+    conv!(result, ::Type{<:SphericalShellGeometry}, fs::AbstractVector, ḡs::AbstractVector, rs::AbstractVector; kwargs...)
 
 Evaluate the convolution of `fs`, a spherically symmetric function given on a radial grid `rs`, with `ḡs`, a spherically symmetric function integrated out over two of the three Cartesian axes, i.e. projected onto `rs`.
 The projection-slice theorem is used, which allows a reformulation in terms of conventional (one-dimensional) convolutions.
@@ -206,42 +224,44 @@ Similarly, for `ḡs`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (`
 
 See also [`SphericalShellGeometry`](@ref).
 """
-function conv(::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
+function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    conv(CartesianGeometry{1}, rs .* fs, ḡs, dr; kwargs...) ./ rs
+    conv!(result, CartesianGeometry{1}, rs .* fs, ḡs, dr; kwargs...)
+    result ./= rs
 end
 
-function _conv_spherical_shell_vectorial_part(ḡ⃗s::AbstractVector{<:SVector}, dr::Real)
+function _conv_spherical_shell_vectorial_part!(Pg⃗s::AbstractVector{<:SVector}, ḡ⃗s::AbstractVector{<:SVector}, dr::Real)
     # calculates $\int_z^\infty dz' \bar{g}(z')$, whereby $\bar{g}(z) = P(\vec{g})(z) \cdot \hat{e}_z$ is the projection of a spherically symmetric radial function $\vec{g}(r) = g(r) \hat{e}_r$
     # this is required in the convolution with vectorial functions
-    Pg⃗s = zero(ḡ⃗s)
-    Pg⃗s[2:end] .-= cumsum(@view(ḡ⃗s[1:end-1])) .* dr
+    Pg⃗s[2:end] .-= cumsum(@view(ḡ⃗s[1:end-1]))
     # again for flipped direction to avoid half-bin artifacts
-    Pg⃗s[2:end] .+= cumsum(Iterators.reverse(@view(ḡ⃗s[2:end]))) .* dr
-    Pg⃗s ./= 2
+    Pg⃗s[2:end] .+= cumsum(Iterators.reverse(@view(ḡ⃗s[2:end])))
+    Pg⃗s .*= 0.5 * dr
     Pg⃗s .-= [Pg⃗s[end÷2]] # correct offset, the function should be zero in the middle
-    Pg⃗s
 end
 
-function conv(::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡ⃗s::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡ⃗s::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     rfs = rs .* fs
-    Pg⃗s = _conv_spherical_shell_vectorial_part(ḡ⃗s, dr)
-    result = similar(ḡ⃗s)
-    result .= conv(CartesianGeometry{1}, rfs, ḡ⃗s, dr; kwargs...)
-    result .+= conv(CartesianGeometry{1}, rfs, Pg⃗s, dr; kwargs...) ./ rs
+    Pg⃗s = zero(ḡ⃗s)
+    _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
+    buffer = similar(result)
+    conv!(result, CartesianGeometry{1}, rfs, ḡ⃗s, dr; kwargs...)
+    conv!(buffer, CartesianGeometry{1}, rfs, Pg⃗s, dr; kwargs...)
+    buffer ./= rs
+    result .+= buffer
     result ./= rs
-    result
 end
 
-function conv(::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
+function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
     dr = rs[2] - rs[1]
-    Pg⃗s = _conv_spherical_shell_vectorial_part(ḡ⃗s, dr)
-    result = zeros(T, length(rs))
-    result .= conv(CartesianGeometry{1}, rs .* f⃗s, ḡ⃗s, dr; kwargs...)
-    result .-= conv(CartesianGeometry{1}, f⃗s, Pg⃗s, dr; kwargs...)
+    Pg⃗s = zero(ḡ⃗s)
+    _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
+    buffer = similar(result)
+    conv!(result, CartesianGeometry{1}, rs .* f⃗s, ḡ⃗s, dr; kwargs...)
+    conv!(buffer, CartesianGeometry{1}, f⃗s, Pg⃗s, dr; kwargs...)
+    result .-= buffer
     result ./= rs
-    result
 end
 
 """
@@ -303,7 +323,7 @@ function ifft(::Type{<:SphericalGeometry}, if̃⃗s::AbstractVector{Vec}, rs::Ab
 end
 
 """
-    conv(::Type{<:SphericalGeometry}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector; kwargs...)
+    conv!(result, ::Type{<:SphericalGeometry}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector; kwargs...)
 
 Evaluate the convolution of spherically symmetric functions `fs` and `gs` that are given on the radial grid `rs` at half-bin sample points starting at the origin (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
 The convolution is evaluated in Fourier space using the convolution theorem.
@@ -312,10 +332,10 @@ Elements of both `fs` and `gs` can be scalar (for scalar functions ``a(r)``) or 
 
 See also [`SphericalGeometry`](@ref).
 """
-function conv(::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
-    ifft(Geom, fft(Geom, fs, rs) .* fft(Geom, gs, rs), rs)
+function conv!(result::AbstractArray, ::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
+    result .= ifft(Geom, fft(Geom, fs, rs) .* fft(Geom, gs, rs), rs)
 end
 
-function conv(::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
-    -ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
+function conv!(result::AbstractArray, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
+    result .= -ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
 end

@@ -163,17 +163,18 @@ function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Fun
     geom = geometry(functional)
     Vext = init_array(Vext, geom)
     ρ = init_array(ρ_init, geom)
-    c1 = c1_func(functional)
+    c1! = c1!_func(functional)
     set_boundary!(ρ, geom)
     integrate = integrate_func(geom)
     @info "starting iteration"
-    iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    iteration_loop!(ρ, functional, c1!, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
 end
 
-function iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+function iteration_loop!(ρ, functional, c1!, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
     geom = geometry(functional)
     d = total_dims(geom)
     σ = functional.σ
+    c1 = zero(ρ)
     ρEL = zero(ρ)
     ΔρEL = zero(ρ)
     V = volume(geom)
@@ -185,8 +186,9 @@ function iteration_loop!(ρ, functional, c1, integrate, Vext, T, μ, ρ̄, solve
     iteration = 0
     converged = false
     while true
-        # Evaluate Euler-Lagrange equation
-        ρEL .= exp.(c1(ρ, T) .- βVext) ./ σ^d
+        # Evaluate one-body direct correlation functional and Euler-Lagrange equation
+        c1!(c1, ρ, T)
+        ρEL .= exp.(c1 .- βVext) ./ σ^d
         set_boundary!(ρEL, geom)
         if !ismissing(βμ_fix)
             A = exp(βμ_fix)

@@ -26,20 +26,22 @@ end
 
 function Fexc_func(functional::MeanFieldFunctional)
     integrate = integrate_func(geometry(functional))
-    conv = conv_func(geometry(functional))
+    conv! = conv!_func(geometry(functional))
     integrand = zeros(coordinate_size(geometry(functional)))
     ϕ_att = functional.ϕ_att
     function Fexc(ρ::AbstractArray, T::Real=1)
-        integrand .= ρ .* conv(ρ, ϕ_att)
+        conv!(integrand, ρ, ϕ_att)
+        integrand .*= ρ
         0.5 * integrate(integrand)
     end
 end
 
-function c1_func(functional::MeanFieldFunctional)
-    conv = conv_func(geometry(functional))
+function c1!_func(functional::MeanFieldFunctional)
+    conv! = conv!_func(geometry(functional))
     ϕ_att = functional.ϕ_att
-    function c1(ρ::AbstractArray, T::Real=1)
-        .-conv(ρ, ϕ_att) ./ T
+    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
+        conv!(result, ρ, ϕ_att)
+        result ./= -T
     end
 end
 

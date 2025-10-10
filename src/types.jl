@@ -6,14 +6,14 @@ Abstract base type of geometries
 abstract type AbstractGeometry{T<:Real,D} end
 
 """
-    AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}}
+    AbstractFunctional{T<:Real,Geom<:AbstractGeometry}
 
 Abstract base type of functionals
 """
 abstract type AbstractFunctional{T<:Real,Geom<:AbstractGeometry{T}} end
 
 """
-    AbstractSolver{T<:Real,Geom<:AbstractGeometry{T}}
+    AbstractSolver{T<:Real,Geom<:AbstractGeometry}
 
 Abstract base type of solve methods
 """
