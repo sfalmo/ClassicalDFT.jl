@@ -226,8 +226,17 @@ See also [`SphericalShellGeometry`](@ref).
 """
 function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    conv!(result, CartesianGeometry{1}, rs .* fs, ḡs, dr; kwargs...)
-    result ./= rs
+    offset = 0
+    if rs[1] < 2 * dr
+        offset = length(rs)
+        fs = vcat(reverse(fs), fs)
+        ḡs = vcat(ḡs[1:end÷2], zeros(eltype(ḡs), offset), ḡs[end÷2+1:end])
+        rs = vcat(-reverse(rs), rs)
+    end
+    buffer = similar(fs)
+    conv!(buffer, CartesianGeometry{1}, rs .* fs, ḡs, dr; kwargs...)
+    buffer ./= rs
+    result .= @view(buffer[offset+1:end])
 end
 
 function _conv_spherical_shell_vectorial_part!(Pg⃗s::AbstractVector{<:SVector}, ḡ⃗s::AbstractVector{<:SVector}, dr::Real)
@@ -242,26 +251,45 @@ end
 
 function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡ⃗s::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
-    rfs = rs .* fs
     Pg⃗s = zero(ḡ⃗s)
     _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
-    buffer = similar(result)
-    conv!(result, CartesianGeometry{1}, rfs, ḡ⃗s, dr; kwargs...)
+    offset = 0
+    if rs[1] < 2 * dr
+        offset = length(rs)
+        fs = vcat(reverse(fs), fs)
+        ḡ⃗s = vcat(ḡ⃗s[1:end÷2], zeros(eltype(ḡ⃗s), offset), ḡ⃗s[end÷2+1:end])
+        Pg⃗s = vcat(Pg⃗s[1:end÷2], zeros(eltype(Pg⃗s), offset), Pg⃗s[end÷2+1:end])
+        rs = vcat(-reverse(rs), rs)
+    end
+    buffer = similar(ḡ⃗s)
+    rfs = rs .* fs
+    conv!(buffer, CartesianGeometry{1}, rfs, ḡ⃗s, dr; kwargs...)
+    result .= @view(buffer[offset+1:end])
     conv!(buffer, CartesianGeometry{1}, rfs, Pg⃗s, dr; kwargs...)
     buffer ./= rs
-    result .+= buffer
-    result ./= rs
+    result .+= @view(buffer[offset+1:end])
+    result ./= @view(rs[offset+1:end])
 end
 
 function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
     dr = rs[2] - rs[1]
     Pg⃗s = zero(ḡ⃗s)
     _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
-    buffer = similar(result)
-    conv!(result, CartesianGeometry{1}, rs .* f⃗s, ḡ⃗s, dr; kwargs...)
+    offset = 0
+    if rs[1] < 2 * dr
+        offset = length(rs)
+        f⃗s = vcat(-reverse(f⃗s), f⃗s)
+        ḡ⃗s = vcat(ḡ⃗s[1:end÷2], zeros(eltype(ḡ⃗s), offset), ḡ⃗s[end÷2+1:end])
+        Pg⃗s = vcat(Pg⃗s[1:end÷2], zeros(eltype(Pg⃗s), offset), Pg⃗s[end÷2+1:end])
+        rs = vcat(-reverse(rs), rs)
+    end
+    buffer = similar(f⃗s, T)
+    rf⃗s = rs .* f⃗s
+    conv!(buffer, CartesianGeometry{1}, rf⃗s, ḡ⃗s, dr; kwargs...)
+    result .= @view(buffer[offset+1:end])
     conv!(buffer, CartesianGeometry{1}, f⃗s, Pg⃗s, dr; kwargs...)
-    result .-= buffer
-    result ./= rs
+    result .-= @view(buffer[offset+1:end])
+    result ./= @view(rs[offset+1:end])
 end
 
 """

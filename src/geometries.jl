@@ -319,7 +319,11 @@ end
 
 function conv!_func(geom::SphericalShellGeometry; mode=:fft)
     rs = geom.rs
-    convplan = mode == :fft ? Convplan(geom.rs) : nothing
+    convplan = if mode == :fft
+        Convplan(geom.rs[1] < 2 * geom.dr ? vcat(-reverse(rs), rs) : rs)
+    else
+        nothing
+    end
     (result, fs, gs) -> conv!(result, SphericalShellGeometry, fs, gs, rs; mode, convplan)
 end
 
@@ -333,11 +337,15 @@ function ensure_padding!(geom::SphericalGeometry, pad::Real)
 end
 
 function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
-    pad <= geom.R_inner || throw(ArgumentError("pad must be ≤ R_inner"))
-    if geom.R_inner - geom.rs[begin] >= pad
+    # pad <= geom.R_inner || throw(ArgumentError("pad must be ≤ R_inner"))
+    if geom.R_inner - geom.rs[1] + geom.rs[end] - geom.R_outer >= 2 * pad
         return
     end
     dr = geom.dr
     empty!(geom.rs)
-    append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
+    if geom.R_inner >= pad
+        append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
+    else
+        append!(geom.rs, dr/2:dr:geom.R_outer-geom.R_inner+2*pad)
+    end
 end
