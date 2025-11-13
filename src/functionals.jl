@@ -21,13 +21,13 @@ Return a function to evaluate the grand potential ``\\Omega`` for a given `funct
 
 The returned function has the following signature:
 
-    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)::Real
+    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)::Real
 """
 function Ω_func(functional::AbstractFunctional)
     Fexc = Fexc_func(functional)
     integrate = integrate_func(geometry(functional))
     idplusext = zeros(coordinate_size(geometry(functional)))
-    function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1)
+    function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)
         idplusext .= T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
         replace!(idplusext, NaN => 0.0)
         Fexc(ρ, T) + integrate(idplusext)
@@ -41,7 +41,7 @@ Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([\\rho], 
 
 The returned function has the following signature:
 
-    Fexc(ρ::AbstractArray, T::Real=1)::Real
+    Fexc(ρ::AbstractArray, T::Real=1.0)::Real
 """
 Fexc_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 
@@ -52,7 +52,7 @@ Return a function to evaluate the one-body direct correlation functional ``c_1(\
 
 The returned function has the following signature:
 
-    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
 """
 c1!_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
 

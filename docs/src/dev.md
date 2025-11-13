@@ -56,21 +56,21 @@ function Fexc_func(functional::LDAFunctional)
     geom = geometry(functional)
     integrate = integrate_func(geom)
     integrand = zeros(coordinate_size(geom))
-    function Fexc(ρ::AbstractArray, T::Real=1)
+    function Fexc(ρ::AbstractArray, T::Real=1.0)
         integrand .= ρ .* fexc.(functional, ρ)
         integrate(integrand)
     end
 end
 
 function c1!_func(functional::LDAFunctional)
-    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1)
+    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
         result .= .-(fexc.(functional, ρ) .+ ρ .* dfexc_dρ.(functional, ρ)) ./ T
     end
 end
 ```
 
 !!! note
-    `Fexc_func` and `c1!_func` are closures, i.e. a function which returns a function.
+    `Fexc_func` and `c1!_func` are closures, i.e. functions which return a function that encapsulates (closes over) some variables that have previously been defined.
     This is done for performance reasons:
     As ``c_1(\vec{r}; [\rho], T)`` (and possibly also ``F_\mathrm{exc}([\rho], T)`` or the grand potential) is calculated repeatedly in the iteration of the Euler-Lagrange equation, it is often advisable to preallocate and reuse buffers.
 
