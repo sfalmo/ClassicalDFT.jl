@@ -43,7 +43,7 @@ The returned function has the following signature:
 
     Fexc(ρ::AbstractArray, T::Real=1.0)::Real
 """
-Fexc_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
+Fexc_func(functional::AbstractFunctional)
 
 """
     c1!_func(functional::AbstractFunctional)
@@ -54,7 +54,7 @@ The returned function has the following signature:
 
     c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
 """
-c1!_func(functional::AbstractFunctional) = error("to be implemented by concrete functionals")
+c1!_func(functional::AbstractFunctional)
 
 """
     CompositeFunctional(geom::AbstractGeometry, functionals...)

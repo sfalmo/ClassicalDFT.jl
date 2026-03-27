@@ -93,6 +93,15 @@ Geometry-specific settings can be given in `kwargs`.
 """
 conv!_func(geom::AbstractGeometry; kwargs...)
 
+function conv_func(geom::AbstractGeometry; kwargs...)
+    conv! = conv!_func(geom; kwargs...)
+    function (fs, gs)
+        result = zeros(coordinate_size(geom))
+        conv!(result, fs, gs)
+        result
+    end
+end
+
 """
     isboundary(geom::AbstractGeometry, r⃗)
 
@@ -108,11 +117,11 @@ Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
 """
-    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, v) -> zero(v))
+    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
 
 Sets values of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
 """
-function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, v) -> zero(v))
+function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
     for (r⃗, i) in zip(coordinate_mesh(geom), eachindex(a))
         if isboundary(geom, r⃗)
             a[i] = boundary_func(r⃗, a[i])
@@ -127,7 +136,7 @@ Return the volume of the system with geometry `geom`, thereby excluding regions 
 """
 function volume(geom::AbstractGeometry)
     a = ones(floattype(geom), coordinate_size(geom))
-    set_boundary!(a, geom)
+    set_boundary!(a, geom, (r⃗, ai) -> zero(ai))
     integrate_func(geom)(a)
 end
 
@@ -255,9 +264,9 @@ function ensure_padding!(geom::PlanarGeometry, pad::Real)
 end
 
 """
-    SphericalGeometry(R::Real, dr::Real; boundary=:wall)
+    SphericalGeometry(R::Real, dr::Real; boundary=:bulk)
 
-Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:wall`).
+Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}
@@ -265,9 +274,9 @@ struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}
     dr::T
     rs::Vector{T}
     boundary::Symbol
-    function SphericalGeometry(R::Real, dr::Real, boundary=:wall)
+    function SphericalGeometry(R::Real, dr::Real; boundary=:bulk)
         R, dr = promote(R, dr)
-        allowed_boundaries = [:wall]
+        allowed_boundaries = [:bulk, :wall]
         boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dr) && isinteger(R / dr) || throw(ArgumentError("dr must comply with the unit length and R"))
         rs = dr/2:dr:R
@@ -310,6 +319,18 @@ end
 isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
+
+function set_boundary!(a::AbstractArray, geom::SphericalGeometry)
+    if geom.boundary == :bulk
+        pad = 0.5 * (geom.rs[1] + geom.rs[end] - geom.R)
+        lastvalidindex = round(Int, geom.R / geom.dr)
+        outervalue = a[lastvalidindex]
+        set_boundary!(a, geom, (r⃗, ai) -> r⃗[1] < geom.R + pad ? outervalue : zero(ai))
+    end
+    if geom.boundary == :wall
+        set_boundary!(a, geom, (r⃗, ai) -> zero(ai))
+    end
+end
 
 function conv!_func(geom::SphericalGeometry)
     rs = geom.rs

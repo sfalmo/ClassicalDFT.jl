@@ -24,7 +24,7 @@ coordinate_labels(geom::SphericalGeometry) = ("r",)
 ## Implementing custom functionals
 
 Your custom functional `MyFunctional{T,Geom}` must be a concrete subtype of `AbstractFunctional{T,Geom}`, and it must hence also have the type parameters `T<:Real` and `Geom<:AbstractGeometry{T}` (you are free to define additional parameters besides these two, of course).
-The fields `geom::Geom` and `σ::T` are required and should be set respectively to the considered geometry and the particle size.
+The fields `geom::Geom` and `σ::T` are required and should be set respectively to the considered geometry and the utilized length scale (usually the particle size).
 The constructor should have the signature `MyFunctional(geom::AbstractGeometry; σ::Real=1, <further keyword arguments>)` and it may dispatch on concrete geometries, if necessary.
 
 To make the functional work in a classical DFT calculation, the functions [`Fexc_func`](@ref) and [`c1!_func`](@ref) must be specialized on your concrete functional type.
@@ -70,7 +70,7 @@ end
 ```
 
 !!! note
-    `Fexc_func` and `c1!_func` are closures, i.e. functions which return a function that encapsulates (closes over) some variables that have previously been defined.
+    [`Fexc_func`](@ref) and [`c1!_func`](@ref) are closures, i.e. functions which return a function that encapsulates (closes over) some variables that have previously been defined.
     This is done for performance reasons:
     As ``c_1(\vec{r}; [\rho], T)`` (and possibly also ``F_\mathrm{exc}([\rho], T)`` or the grand potential) is calculated repeatedly in the iteration of the Euler-Lagrange equation, it is often advisable to preallocate and reuse buffers.
 

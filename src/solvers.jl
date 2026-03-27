@@ -6,7 +6,7 @@ The current state of the right-hand side of the Euler-Lagrange equation `ρEL` a
 
 See also [`solve`](@ref), [Solvers](@ref).
 """
-step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray) = error("to be implemented by concrete solver")
+step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
 
 """
     PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
@@ -116,10 +116,10 @@ FixedPointAccelerationJLSolver(geom; kwargs...) = error("FixedPointAcceleration 
 
 Find the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
 ```math
-\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho])\\right)
+\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho], T)\\right)
 ```
 of classical DFT.
-The direct correlation function ``c_1(\\vec{r}; [\\rho])`` is evaluated via the given `functional`.
+The direct correlation function ``c_1(\\vec{r}; [\\rho], T)`` is evaluated via the given `functional`.
 The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
 Specify either `μ` or `ρ̄` as a keyword argument.
 

@@ -224,6 +224,21 @@ function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv!::Fu
     n, n⃗
 end
 
+function weighted_densities(weights::FMTWeights, conv::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
+    ω = weights.ω
+    ω⃗ = weights.ω⃗
+    n = typeof(ω)()
+    n⃗ = typeof(ω⃗)()
+    for a in keys(weights.ω)
+        n[a] = conv(ρ, ω[a])
+    end
+    for a in keys(weights.ω⃗)
+        n⃗[a] = conv(ρ, ω⃗[a])
+    end
+    n[3] = clamp.(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
+    n, n⃗
+end
+
 # Make exception for Percus weights in 1D
 fill_lindep!(s, v⃗, weights::FMTWeights{<:Real,<:AbstractGeometry{<:Real,1}}) = s, v⃗
 
@@ -291,6 +306,29 @@ function c1!_func(functional::FMTFunctional)
     end
 end
 
+function c1_func(functional::FMTFunctional)
+    weights = functional.weights
+    conv = conv_func(geometry(functional))
+    δn_δρ = weights.δn_δρ
+    δn⃗_δρ = weights.δn⃗_δρ
+    n = deepcopy(weights.ω)
+    n⃗ = deepcopy(weights.ω⃗)
+    ∂Φ_∂n = deepcopy(n)
+    ∂Φ_∂n⃗ = deepcopy(n⃗)
+    function c1(ρ::AbstractArray, T::Real=1.0)
+        result = zero(ρ)
+        n, n⃗ = weighted_densities(weights, conv, ρ)
+        ∂Φ_∂n, ∂Φ_∂n⃗ = dΦ(functional, n, n⃗)
+        for a in keys(∂Φ_∂n)
+            result = result - conv(∂Φ_∂n[a], δn_δρ[a])
+        end
+        for a in keys(∂Φ_∂n⃗)
+            result = result - conv(∂Φ_∂n⃗[a], δn⃗_δρ[a])
+        end
+        result
+    end
+end
+
 const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1}} = FMTFunctional{T,Geom,:Percus}
 
 """
@@ -336,6 +374,23 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n�
     @. ∂Φ_∂n⃗[1] = -n⃗[2] / (1 - n[3])
     @. ∂Φ_∂n⃗[2] = -n⃗[1] / (1 - n[3]) -
                    n[2] * n⃗[2] / (4π * (1 - n[3])^2)
+end
+
+function dΦ(functional::RosenfeldFunctional, n, n⃗)
+    typeof(n)(
+        0 => .-log.(1 .- n[3]),
+        1 => n[2] ./ (1 .- n[3]),
+        2 => n[1] ./ (1 .- n[3]) .+
+             (n[2] .^ 2 .- n⃗[2] .⋅ n⃗[2]) ./ (8π .* (1 .- n[3]) .^ 2),
+        3 => n[0] ./ (1 .- n[3]) .+
+             (n[1] .* n[2] .- n⃗[1] .⋅ n⃗[2]) ./ (1 .- n[3]) .^ 2 .+
+             (n[2] .^ 3 .- 3 .* n[2] .* n⃗[2] .⋅ n⃗[2]) ./ (12π .* (1 .- n[3]) .^ 3)
+    ),
+    typeof(n⃗)(
+        1 => .-n⃗[2] ./ (1 .- n[3]),
+        2 => .-n⃗[1] ./ (1 .- n[3]) .-
+             n[2] .* n⃗[2] ./ (4π .* (1 .- n[3]) .^ 2)
+    )
 end
 
 const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBear}
