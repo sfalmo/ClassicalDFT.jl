@@ -1,6 +1,6 @@
 # Examples
 
-## Hard rods fluid
+## Hard rod fluid
 
 Hard rods in 1D can be solved exactly (up to numerical accuracy) using the [`PercusFunctional`](@ref).
 
@@ -154,3 +154,27 @@ savefig("HS_spherical.svg"); nothing # hide
 ```
 
 ![](HS_spherical.svg)
+
+### Test particle
+
+The spherical geometries are suitable for test particle calculations, where one sets the external potential to the interparticle pair potential, ``V_\mathrm{ext}(r) = \phi(r)``.
+The idea goes back to Percus and amounts to fixing a particle at the origin.
+The resulting density profile ``\rho(r)`` is, up to normalization by the bulk density, the radial distribution function ``g(r)``.
+
+```@example
+using Plots
+using ClassicalDFT
+
+R = 20
+dr = 0.01
+geom = SphericalGeometry(R, dr; boundary=:bulk)
+functional = RosenfeldFunctional(geom)
+T, μ = 1.0, 3.0
+Vext(r) = r < 1.0 ? Inf : 0.0
+ρ = solve(functional; T, μ, Vext).ρ
+plot(geom, ρ, label="ρ")
+savefig("test_particle.svg"); nothing # hide
+```
+
+![](test_particle.svg)
+

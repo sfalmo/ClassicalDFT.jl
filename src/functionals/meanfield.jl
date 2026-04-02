@@ -1,13 +1,18 @@
 """
-Class of mean-field functionals.
+    MeanFieldFunctional{T,Geom}(geom::Geom; σ::Real, ϕ_MF_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T}}
 
-The excess free energy is given by
+Construct a mean-field functional in the geometry `geom` with the excess free energy
 ```math
 F_\\mathrm{exc}[\\rho] = \\frac{1}{2} \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho(\\vec{r}) \\rho(\\vec{r}') \\phi_\\mathrm{MF}(\\vert\\vec{r} - \\vec{r}'\\vert)
 ```
-where ``\\phi_\\mathrm{MF}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field approximation.
+where ``\\phi_\\mathrm{MF}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential that is treated via the mean-field/random-phase approximation.
+The argument `σ` sets the length scale (particle size), `ϕ_MF_func` is the function in the above integrand, and `pad` should be chosen manually to provide sufficient padding.
 
-See also [`CompositeFunctional`](@ref) for using a mean-field functional in combination with another functional (e.g. [Fundamental measure theory (FMT) functionals](@ref) for describing hard-core repulsion).
+!!! note
+    The function `ϕ_MF_func` must be defined according to the considered geometry `geom` to avoid unexpected results.
+    For instance, in reduced [`PlanarGeometry`](@ref) and [`SphericalShellGeometry`](@ref), one needs to consider the analytical projection of ``\\phi_\\mathrm{MF}(\\vert\\vec{r} - \\vec{r}'\\vert)``, which is expected in the required integrals and convolutions.
+
+See also [`CompositeFunctional`](@ref) for using a mean-field functional in combination with another functional (e.g. [Fundamental measure theory (FMT) functionals](@ref) for describing hard-core repulsion) and [`LennardJonesMeanFieldFunctional`](@ref) for a specialization to truncated Lennard-Jones interactions.
 """
 struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
     geom::Geom

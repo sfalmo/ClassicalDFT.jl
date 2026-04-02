@@ -57,14 +57,32 @@ The returned function has the following signature:
 c1!_func(functional::AbstractFunctional)
 
 """
+    c1_func(functional::AbstractFunctional)
+
+Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
+
+The returned function has the following signature:
+
+    c1(ρ::AbstractArray, T::Real=1.0)::AbstractArray
+"""
+function c1_func(functional::AbstractFunctional)
+    c1! = c1!_func(functional)
+    function c1(ρ::AbstractArray, T::Real=1.0)
+        result = zeros(coordinate_size(geometry(functional)))
+        c1!(result, ρ, T)
+        result
+    end
+end
+
+"""
     CompositeFunctional(geom::AbstractGeometry, functionals...)
 
 Construct a functional that is a sum of other `functionals` in the geometry `geom`.
 
 A popular example is the FMT + mean-field functional ``F_\\mathrm{exc} = F_\\mathrm{exc}^\\mathrm{FMT} + F_\\mathrm{exc}^\\mathrm{MF}``.
 
-The elements of `functionals` can be `Type{<:AbstractFunctional}`; in this case the respective functional is constructed with its default keyword arguments.
-Custom keyword arguments can be passed by providing a `NamedTuple` that contains the `Type` of the functional as the first element and suitable keyword arguments in the remaining entries.
+The elements of `functionals` can be constructors of `<:AbstractFunctional`s.
+To override the default keyword arguments, a `NamedTuple` can be provided which contains the constructor of the functional as the first element and suitable keyword arguments in the remaining entries.
 
 # Examples
 ```julia

@@ -19,10 +19,11 @@ One iteration step has the form
 ```
 where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
 
-If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability, which might be useful especially during the first few iterations.
+If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability.
+This might be useful especially during the first few iterations, but note that the adaptation mechanism is rather heuristic.
 
 !!! tip
-    If the iteration fails, reducing the value of `α` might help.
+    If the iteration fails, reducing the value of `α` or setting `adaptive=true` might help.
 """
 struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
     α::T
@@ -43,11 +44,12 @@ function step!(ρ::AbstractArray, solver::PicardSolver, ρEL::AbstractArray, Δ�
 end
 
 """
-    AndersonSolver(geom; m=10, α=0.15, cond_threshold=1000)
+    AndersonSolver(geom; m=10, α=0.15, cond_threshold=1000, rel_absmax_threshold=0.1)
 
-Construct a solver in the geometry `geom` that uses Anderson acceleration with maximum history size `m`.
-`α` controls the mixing ratio of old state and new guess as in [`PicardSolver`](@ref).
+Construct a solver in the geometry `geom` that uses Anderson acceleration with a history of at most `m` previous iterates.
+`α` controls the mixing ratio of old states and new guess similar to [`PicardSolver`](@ref).
 To ensure numerical stability, the matrix of previous residue differences must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
+Additionally, Anderson acceleration is only invoked if the relative deviation between ``\\Vert \\rho \\Vert_\\infty`` and ``\\Vert \\rho_\\mathrm{EL} \\Vert_\\infty`` is less than `rel_absmax_threshold` (i.e. for states sufficiently close to the solution), otherwise simple mixed Picard iterates are performed.
 
 !!! tip
     If the iteration fails, reducing the value of `α` might help.
@@ -55,17 +57,18 @@ To ensure numerical stability, the matrix of previous residue differences must h
 struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <: AbstractSolver{T,Geom}
     α::T
     cond_threshold::T
-    ρELs::Vector{A}
+    rel_absmax_threshold::T
+    ρs::Vector{A}
     ΔρELs::Vector{A}
     F::M
-    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.15, cond_threshold::Real=1000) where {T<:Real,Geom<:AbstractGeometry{T}}
+    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.15, cond_threshold::Real=1000, rel_absmax_threshold::Real=0.1) where {T<:Real,Geom<:AbstractGeometry{T}}
         A = typeof(zeros(T, coordinate_size(geom)...))
         F = zeros(T, coordinate_size(geom)..., m)
-        new{T,Geom,A,typeof(F)}(α, cond_threshold, A[], A[], F)
+        new{T,Geom,A,typeof(F)}(α, cond_threshold, rel_absmax_threshold, A[], A[], F)
     end
 end
 
-function fill_F(solver::AndersonSolver)
+function _Anderson_update_F(solver::AndersonSolver)
     mk = length(solver.ΔρELs) - 1
     F = selectdim(solver.F, ndims(solver.F), 1:mk)
     for i in 1:mk
@@ -75,26 +78,35 @@ function fill_F(solver::AndersonSolver)
 end
 
 function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
-    # This could be optimized, see https://users.wpi.edu/~walker/Papers/anderson_accn_algs_imps.pdf
+    # See https://users.wpi.edu/~walker/Papers/anderson_accn_algs_imps.pdf and https://arxiv.org/pdf/2507.11746
     if length(solver.ΔρELs) == size(solver.F)[end]
-        popfirst!(solver.ρELs)
+        popfirst!(solver.ρs)
         popfirst!(solver.ΔρELs)
     end
-    push!(solver.ρELs, copy(ρEL))
+    push!(solver.ρs, copy(ρ))
     push!(solver.ΔρELs, copy(ΔρEL))
-    F = fill_F(solver)
+    F = _Anderson_update_F(solver)
     while size(F)[end] > 0 && cond(F) > solver.cond_threshold
-        popfirst!(solver.ρELs)
+        popfirst!(solver.ρs)
         popfirst!(solver.ΔρELs)
-        F = fill_F(solver)
+        F = _Anderson_update_F(solver)
     end
-    @debug "Anderson history size: $(length(solver.ρELs))"
-    γs = F \ ΔρEL
-    # The following is a simplified form of the damped iteration: ρ ← (1 - α) * ρ + α * ρ_Anderson
-    # It should also be possible to use the history of all ρs in the (1 - α) term, see p.5 of the above link
+    @debug "Anderson history size: $(length(solver.ΔρELs))"
+    γs = F \ ΔρEL # == argmin_γs(‖ΔρEL - F * γs‖₂)
+    ρabsmax = maximum(abs, ρ)
+    ρELabsmax = maximum(abs, ρEL)
+    rel_absmax = ρabsmax / ρELabsmax
+    if rel_absmax < 1
+        rel_absmax = 1 / rel_absmax
+    end
+    rel_absmax -= 1
     ρ .+= solver.α .* ΔρEL
-    for i in eachindex(γs)
-        ρ .-= solver.α .* γs[i] .* (solver.ρELs[i+1] .- solver.ρELs[i])
+    if rel_absmax < solver.rel_absmax_threshold
+        @debug "rel_absmax = $rel_absmax < $solver.rel_absmax_threshold = rel_absmax_threshold, using Anderson history"
+        for i in eachindex(γs)
+            ρ .-= γs[i] .* (solver.ρs[i+1] .- solver.ρs[i])
+            ρ .-= solver.α .* γs[i] .* selectdim(F, ndims(F), i) # F[...:i] == solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+        end
     end
     ρ
 end
@@ -137,19 +149,20 @@ The function returns a NamedTuple with the following keys:
 
 # Arguments
 
-  - `Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0`: External potential which must be compatible with the underlying geometry of the functional
   - `T::Real=1.0`: Temperature
   - `μ::Union{<:Real,Missing}=missing`: Chemical potential
   - `ρ̄::Union{<:Real,Missing}=missing`: Mean density
-  - `ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0`: Initial density profile
+  - `Vext::Union{<:Real,<:AbstractArray,<:Function}=0`: External potential (must be compatible with the underlying geometry of the functional)
+  - `ρ_init::Union{<:Real,<:AbstractArray,<:Function}=0`: Initial density profile
   - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
   - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
   - `maxiter::Int=10000`: Maximum number of iterations
+  - `iterate_logρ::Bool=false`: Whether to iterate the logarithm of the Euler-Lagrange equation with left-hand side ``\\log\\rho(\\vec{r})``
   - `callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=AbstractCallback[]`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Function}=r⃗ -> 0, T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, ρ_init::Union{<:AbstractArray,<:Function}=r⃗ -> 0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, callbacks::Union{<:AbstractCallback,<:Tuple{Vararg{AbstractCallback}},<:AbstractVector{<:AbstractCallback}}=())
+function solve(functional::AbstractFunctional; T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, Vext::Union{<:Real,<:AbstractArray,<:Function}=0, ρ_init::Union{<:Real,<:AbstractArray,<:Function}=0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, callbacks::Union{<:AbstractCallback,<:Tuple{Vararg{AbstractCallback}},<:AbstractVector{<:AbstractCallback}}=())
     if ismissing(μ) && ismissing(ρ̄)
         error("provide a value for either μ or ρ̄")
     end
@@ -167,10 +180,10 @@ function solve(functional::AbstractFunctional; Vext::Union{<:AbstractArray,<:Fun
     set_boundary!(ρ, geom)
     integrate = integrate_func(geom)
     @info "starting iteration"
-    iteration_loop!(ρ, functional, c1!, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+    iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks)
 end
 
-function iteration_loop!(ρ, functional, c1!, integrate, Vext, T, μ, ρ̄, solver, tol, maxiter, callbacks)
+function iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks)
     geom = geometry(functional)
     d = total_dims(geom)
     σ = functional.σ
@@ -221,9 +234,19 @@ function iteration_loop!(ρ, functional, c1!, integrate, Vext, T, μ, ρ̄, solv
             break
         end
         # Update density profile
+        if iterate_logρ
+            clamp!(ρ, eps(), Inf)
+            clamp!(ρEL, eps(), Inf)
+            ρ .= log.(ρ)
+            ρEL .= log.(ρEL)
+            ΔρEL .= ρEL .- ρ
+        end
         step!(ρ, solver, ρEL, ΔρEL)
+        if iterate_logρ
+            ρ .= exp.(ρ)
+        end
         clamp!(ρ, 0, Inf)
         iteration += 1
     end
-    return (; ρ, converged, iteration, ΔρELabsmax, functional, solver, T, μ, ρ̄, Vext)
+    return (; ρ, converged, iteration, ΔρELabsmax, tol, functional, solver, T, μ, ρ̄, Vext)
 end

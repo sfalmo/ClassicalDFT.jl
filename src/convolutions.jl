@@ -12,7 +12,7 @@ The signature should thereby follow `conv!(result::AbstractArray, ::Type{<:Abstr
 # Some fallbacks
 
 """
-    conv(fs, gs, args...; kwargs...)
+    conv(::Type{<:AbstractGeometry}, fs, gs, args...; kwargs...)
 
 Non-mutating convolution function.
 Allocates an appropriate output array which is populated via [`conv!`](@ref).
@@ -50,7 +50,7 @@ Evaluate a one-dimensional convolution via explicit integration in real space.
 
 `fs` and `gs` are assumed to be given on a grid of discretization `dx` and to be periodic, so suitable padding has to be applied before calling this function.
 """
-function conv_1d_direct!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1)
+function conv_1d_direct!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx=1)
     result .= 0
     l = length(fs)
     for i in eachindex(fs), j in eachindex(gs)
@@ -93,7 +93,7 @@ For performance, a `convplan` can be provided.
 
 See also [`Convplan`](@ref).
 """
-function conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; convplan=Convplan(fs))
+function conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx=1; convplan=Convplan(fs))
     # Use mutating functions throughout to avoid allocations
     mul!(convplan.f̃s, convplan.rfft_plan, fs)
     mul!(convplan.g̃s, convplan.rfft_plan, gs)
@@ -102,6 +102,7 @@ function conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVecto
     result .*= dx
     # Setting values close to the floating point threshold to zero helps numerical stability
     eps_to_zero!(result)
+    nothing
 end
 
 """
@@ -114,18 +115,18 @@ Elements of `fs` and `gs` can be scalar or `SVector`s.
 
 See also [`conv_1d_direct!`](@ref), [`conv_1d_fft!`](@ref).
 """
-function conv!(result::AbstractVector{<:AbstractFloat}, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector{<:AbstractFloat}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; mode::Symbol=:fft, kwargs...)
+function conv!(result::AbstractVector{T}, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector{T}, gs::AbstractVector{T}, dx::Real=1; mode::Symbol=:fft, kwargs...) where {T<:AbstractFloat}
     mode == :fft ? conv_1d_fft!(result, fs, gs, dx; kwargs...) : conv_1d_direct!(result, fs, gs, dx; kwargs...)
 end
 
-function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{<:AbstractFloat}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T}} where {Geom<:CartesianGeometry{1}}
+function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{T}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
     # The "vectorial" quantities only have one element, so they can be reinterpreted as vectors of scalars
     reinterpret(Vec, conv!(reinterpret(T, result), Geom, fs, reinterpret(T, g⃗s), dx; kwargs...))
 end
 
-conv!(result, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, gs::AbstractVector{<:AbstractFloat}, dx::Real=1; kwargs...) where {Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)
+conv!(result, ::Type{Geom}, f⃗s::AbstractVector{Vec}, gs::AbstractVector{T}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)
 
-function conv!(result::AbstractVector{<:AbstractFloat}, ::Type{Geom}, f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
+function conv!(result::AbstractVector{T}, ::Type{Geom}, f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
     conv!(result, Geom, reinterpret(T, f⃗s), reinterpret(T, g⃗s), dx; kwargs...)
 end
 
@@ -181,6 +182,7 @@ function conv!(result::AbstractArray{T,D}, ::Type{<:CartesianGeometry{D}}, fs::A
     mul!(result, convplan_scalar.irfft_plan, f̃s)
     result .*= dr
     eps_to_zero!(result)
+    nothing
 end
 
 function conv!(result::AbstractArray{Vec,D}, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray{T,D}, g⃗s::AbstractArray{Vec,D}, dr::Real=1; convplan_scalar=Convplan(fs), convplan_vector=Convplan(g⃗s)) where {D,T<:AbstractFloat,Vec<:SVector{D,T}}
@@ -193,6 +195,7 @@ function conv!(result::AbstractArray{Vec,D}, ::Type{<:CartesianGeometry{D}}, fs:
     mul!(reinterpret(reshape, T, result), convplan_vector.irfft_plan, g̃s)
     result .*= dr
     eps_to_zero!(reinterpret(reshape, T, result))
+    nothing
 end
 
 conv!(result::AbstractArray{<:SVector{D,T},D}, ::Type{Geom}, f⃗s::AbstractArray{<:SVector{D,T},D}, gs::AbstractArray{T,D}, dr::Real=1; kwargs...) where {D,T<:AbstractFloat,Geom<:CartesianGeometry{D}} = conv(Geom, gs, f⃗s, dr; kwargs...)
@@ -208,6 +211,7 @@ function conv!(result::AbstractArray{T,D}, ::Type{<:CartesianGeometry{D}}, f⃗s
     mul!(result, convplan_scalar.irfft_plan, result_Fourier)
     result .*= dr
     eps_to_zero!(result)
+    nothing
 end
 
 """
@@ -237,6 +241,7 @@ function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::Abst
     conv!(buffer, CartesianGeometry{1}, rs .* fs, ḡs, dr; kwargs...)
     buffer ./= rs
     result .= @view(buffer[offset+1:end])
+    nothing
 end
 
 function _conv_spherical_shell_vectorial_part!(Pg⃗s::AbstractVector{<:SVector}, ḡ⃗s::AbstractVector{<:SVector}, dr::Real)
@@ -269,6 +274,7 @@ function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::Abst
     buffer ./= rs
     result .+= @view(buffer[offset+1:end])
     result ./= @view(rs[offset+1:end])
+    nothing
 end
 
 function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
@@ -290,6 +296,7 @@ function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, f⃗s::A
     conv!(buffer, CartesianGeometry{1}, f⃗s, Pg⃗s, dr; kwargs...)
     result .-= @view(buffer[offset+1:end])
     result ./= @view(rs[offset+1:end])
+    nothing
 end
 
 """
@@ -362,8 +369,10 @@ See also [`SphericalGeometry`](@ref).
 """
 function conv!(result::AbstractArray, ::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
     result .= ifft(Geom, fft(Geom, fs, rs) .* fft(Geom, gs, rs), rs)
+    nothing
 end
 
 function conv!(result::AbstractArray, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
     result .= -ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
+    nothing
 end

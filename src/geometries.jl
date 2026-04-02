@@ -16,6 +16,10 @@ Return the number of dimensions of the underlying geometry.
 total_dims(::Type{<:AbstractGeometry{T,D}}) where {T<:Real,D} = D
 total_dims(geom::AbstractGeometry) = total_dims(typeof(geom))
 
+function init_array(f::Real, geom::AbstractGeometry)
+    fill(floattype(geom)(f), coordinate_size(geom))
+end
+
 function init_array(f::AbstractArray, geom::AbstractGeometry)
     size(f) == coordinate_size(geom) || throw(ArgumentError("array must match the coordinate size of the geometry"))
     floattype(geom).(f)

@@ -154,7 +154,7 @@ using Test
             println("SphericalShell")
             ρ_spherical_shell = solve(functional_spherical_shell; T, μ).ρ
 
-            spherical_geom = SphericalGeometry(R_outer, dr)
+            spherical_geom = SphericalGeometry(R_outer, dr; boundary=:wall)
             Vext_solute(r) = r < R_inner ? Inf : 0
             functional_spherical_projected = RosenfeldFunctional(spherical_geom; weight_construction=:from_projected)
             functional_spherical_Fourier = RosenfeldFunctional(spherical_geom; weight_construction=:from_Fourier)
