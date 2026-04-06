@@ -158,7 +158,7 @@ The function returns a NamedTuple with the following keys:
   - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
   - `maxiter::Int=10000`: Maximum number of iterations
   - `iterate_logρ::Bool=false`: Whether to iterate the logarithm of the Euler-Lagrange equation with left-hand side ``\\log\\rho(\\vec{r})``
-  - `callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=AbstractCallback[]`: Callbacks that are invoked in each iteration
+  - `callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=()`: Callbacks that are invoked in each iteration
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """

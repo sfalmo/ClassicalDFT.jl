@@ -121,7 +121,7 @@ end
 
 function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{T}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
     # The "vectorial" quantities only have one element, so they can be reinterpreted as vectors of scalars
-    reinterpret(Vec, conv!(reinterpret(T, result), Geom, fs, reinterpret(T, g⃗s), dx; kwargs...))
+    conv!(reinterpret(T, result), Geom, fs, reinterpret(T, g⃗s), dx; kwargs...)
 end
 
 conv!(result, ::Type{Geom}, f⃗s::AbstractVector{Vec}, gs::AbstractVector{T}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)

@@ -150,17 +150,15 @@ function FMTWeights(geom::CartesianGeometry{1}; σ::Real=1)
     isinteger(R / dx) || throw(ArgumentError("R must be divisible by dx"))
     ω = Dict{Int,Vector{floattype(geom)}}()
     ω⃗ = Dict{Int,Vector{SVector{1,floattype(geom)}}}()
-    # We adapt to the index conventions of usual FMT functionals and use ω[3] as the "volume" weight and ω[0] as the "surface" weight
-    # This allows reusing the definition of Φ1(n, n⃗) = -n[0] * log(1 - n[3])
     ω_funcs = Dict(
         0 => x -> 0.5 * dirac(R - x, dx),
-        3 => x -> heaviside(R - x)
+        1 => x -> heaviside(R - x)
     )
     for a in keys(ω_funcs)
         ω[a] = ω_funcs[a].(xs)
         ω[a][2:end] += reverse(ω[a])[1:end-1]
     end
-    linindep_keys_scalar = (0, 3)
+    linindep_keys_scalar = (0, 1)
     linindep_keys_vectorial = ()
     δn_δρ = deepcopy(ω)
     δn⃗_δρ = typeof(ω⃗)()
@@ -219,7 +217,7 @@ function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv!::Fu
     for a in weights.linindep_keys_vectorial
         conv!(n⃗[a], ρ, ω⃗[a])
     end
-    clamp!(n[3], epssafe, 1 - epssafe) # avoid invalid values in log or in fraction
+    clamp!(n[maximum(keys(n))], epssafe, 1 - epssafe) # avoid invalid values for volume weight
     fill_lindep!(n, n⃗, weights)
     n, n⃗
 end
@@ -301,12 +299,12 @@ Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](http
 PercusFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,1}} = PercusFunctional{T,Geom}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
-    @. Φ = -n[0] * log(1 - n[3])
+    @. Φ = -n[0] * log(1 - n[1])
 end
 
 function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
-    @. ∂Φ_∂n[0] = -log(1 - n[3])
-    @. ∂Φ_∂n[3] = n[0] / (1 - n[3])
+    @. ∂Φ_∂n[0] = -log(1 - n[1])
+    @. ∂Φ_∂n[1] = n[0] / (1 - n[1])
 end
 
 const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:Rosenfeld}

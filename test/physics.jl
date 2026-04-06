@@ -73,7 +73,7 @@ using Test
     @testset "FMT weights" begin
         using LinearAlgebra
 
-        expectation_HR = Dict("scalar" => Dict(0 => 1.0, 3 => 1.0))
+        expectation_HR = Dict("scalar" => Dict(0 => 1.0, 1 => 1.0))
         expectation_HS = Dict("scalar" => Dict(2 => π, 3 => π/6), "vectorial" => Dict(2 => π/2))
         for (system, expectation) in [(HR, expectation_HR), (HS, expectation_HS)]
             @testset "$system" begin

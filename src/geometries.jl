@@ -86,6 +86,7 @@ coordinate_labels(geom::AbstractGeometry) = coordinate_labels(typeof(geom))
 Return the integration function of the geometry `geom`.
 """
 integrate_func(geom::AbstractGeometry)
+
 integrate(geom::AbstractGeometry, args...; kwargs...) = integrate_func(geom)(args...; kwargs...)
 
 """
@@ -97,33 +98,25 @@ Geometry-specific settings can be given in `kwargs`.
 """
 conv!_func(geom::AbstractGeometry; kwargs...)
 
-function conv_func(geom::AbstractGeometry; kwargs...)
-    conv! = conv!_func(geom; kwargs...)
-    function (fs, gs)
-        result = zeros(coordinate_size(geom))
-        conv!(result, fs, gs)
-        result
-    end
-end
-
 """
     isboundary(geom::AbstractGeometry, r⃗)
 
 Check if the coordinate `r⃗` is within a region controlled by the boundary conditions of the geometry `geom`.
 """
-isboundary(geom::AbstractGeometry, r⃗) = r⃗ -> false
+isboundary(geom::AbstractGeometry, r⃗) = false
 
 """
     ensure_padding!(geom::AbstractGeometry, pad::Real)
 
 Ensure that the geometry `geom` has at least a padding `pad` at the boundaries.
+If there is already sufficient padding, do nothing.
 """
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
 """
     set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
 
-Sets values of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
+Set elements of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
 """
 function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
     for (r⃗, i) in zip(coordinate_mesh(geom), eachindex(a))
@@ -134,14 +127,22 @@ function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::
 end
 
 """
+    sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
+
+Sum all elements of `a` which are not in the boundary of geometry `geom`.
+"""
+function sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
+    mapreduce((r⃗, ai) -> isboundary(geom, r⃗) ? zero(ai) : ai, +, coordinate_mesh(geom), a; init=zero(eltype(a)))
+end
+
+"""
     volume(geom::AbstractGeometry)
 
 Return the volume of the system with geometry `geom`, thereby excluding regions within the boundary as determined by [`isboundary`](@ref).
 """
 function volume(geom::AbstractGeometry)
     a = ones(floattype(geom), coordinate_size(geom))
-    set_boundary!(a, geom, (r⃗, ai) -> zero(ai))
-    integrate_func(geom)(a)
+    integrate(geom, a)
 end
 
 """
@@ -191,7 +192,7 @@ coordinate_labels(::Type{<:CartesianGeometry{3}}) = ("x", "y", "z")
 
 function integrate_func(geom::CartesianGeometry)
     dr = prod(geom.dr⃗)
-    fs -> sum(fs) .* dr
+    fs -> dr * sum_without_boundary(geom, fs)
 end
 
 function conv!_func(geom::Geom; plan_fft_flags=FFTW.ESTIMATE) where {D,T,Geom<:CartesianGeometry{D,T}}
@@ -247,7 +248,7 @@ coordinate_labels(::Type{<:PlanarGeometry}) = ("z",)
 
 function integrate_func(geom::PlanarGeometry)
     dz = geom.dz
-    fs -> sum(fs) .* dz
+    fs -> dz * sum_without_boundary(geom, fs)
 end
 
 function conv!_func(geom::PlanarGeometry; mode=:fft)
@@ -317,7 +318,7 @@ coordinate_labels(::Type{<:Union{<:SphericalGeometry,<:SphericalShellGeometry}})
 function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
     dr = geom.dr
     rssq = geom.rs .^ 2
-    fs -> 4π * dr .* sum(fs .* rssq)
+    fs -> 4π * dr * sum_without_boundary(geom, fs .* rssq)
 end
 
 isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
