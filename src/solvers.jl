@@ -1,12 +1,12 @@
 """
-    step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+    step!(ρ::NTuple{Nspecies,A}, solver::AbstractSolver, ρEL::NTuple{Nspecies,A}, ΔρEL::NTuple{Nspecies,A}) where {Nspecies,A<:AbstractArray}
 
-Perform an iteration step which updates the density profile `ρ` according to the solve method `solver`.
-The current state of the right-hand side of the Euler-Lagrange equation `ρEL` and the residual `ΔρEL` are provided.
+Perform an iteration step which updates the species-resolved density profiles `ρ` according to the solve method `solver`.
+The right-hand sides of the species-resolved Euler-Lagrange equations `ρEL` and the residuals `ΔρEL` are provided.
 
 See also [`solve`](@ref), [Solvers](@ref).
 """
-step!(ρ::AbstractArray, solver::AbstractSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+step!(ρ::NTuple{Nspecies,A}, solver::AbstractSolver, ρEL::NTuple{Nspecies,A}, ΔρEL::NTuple{Nspecies,A}) where {Nspecies,A<:AbstractArray}
 
 """
     PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
@@ -25,22 +25,24 @@ This might be useful especially during the first few iterations, but note that t
 !!! tip
     If the iteration fails, reducing the value of `α` or setting `adaptive=true` might help.
 """
-struct PicardSolver{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractSolver{T,Geom}
+struct PicardSolver{T<:Real} <: AbstractSolver{T}
     α::T
     adaptive::Bool
     αmin::T
-    function PicardSolver(geom::Geom; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001) where {T<:Real,Geom<:AbstractGeometry{T}}
-        new{T,Geom}(α, adaptive, αmin)
+    function PicardSolver(functional::AbstractFunctional{T}; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001) where {T<:Real}
+        new{T}(α, adaptive, αmin)
     end
 end
 
-function step!(ρ::AbstractArray, solver::PicardSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
-    α = solver.α
-    if solver.adaptive
-        α *= 1 / (maximum(abs, ΔρEL) + 1)
-        α += solver.αmin
+function step!(ρ::NTuple{Nspecies,A}, solver::PicardSolver, ρEL::NTuple{Nspecies,A}, ΔρEL::NTuple{Nspecies,A}) where {Nspecies,A<:AbstractArray}
+    for s in 1:Nspecies
+        α = solver.α
+        if solver.adaptive
+            α *= 1 / (maximum(abs, ΔρEL[s]) + 1)
+            α += solver.αmin
+        end
+        ρ[s] .+= α .* ΔρEL[s]
     end
-    ρ .+= α .* ΔρEL
 end
 
 """
@@ -54,61 +56,62 @@ Additionally, Anderson acceleration is only invoked if the relative deviation be
 !!! tip
     If the iteration fails, reducing the value of `α` might help.
 """
-struct AndersonSolver{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T},M} <: AbstractSolver{T,Geom}
+struct AndersonSolver{T<:Real,Nspecies,A<:AbstractArray{T},M} <: AbstractSolver{T}
     α::T
     cond_threshold::T
     rel_absmax_threshold::T
-    ρs::Vector{A}
-    ΔρELs::Vector{A}
+    ρs::Vector{NTuple{Nspecies,A}}
+    ΔρELs::Vector{NTuple{Nspecies,A}}
     F::M
-    function AndersonSolver(geom::Geom; m::Int=10, α::Real=0.15, cond_threshold::Real=1000, rel_absmax_threshold::Real=0.1) where {T<:Real,Geom<:AbstractGeometry{T}}
-        A = typeof(zeros(T, coordinate_size(geom)...))
-        F = zeros(T, coordinate_size(geom)..., m)
-        new{T,Geom,A,typeof(F)}(α, cond_threshold, rel_absmax_threshold, A[], A[], F)
+    function AndersonSolver(functional::AbstractFunctional{T,Geom,Nspecies}; m::Int=10, α::Real=0.15, cond_threshold::Real=1000, rel_absmax_threshold::Real=0.1) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies}
+        A = typeof(zeros(T, coordinate_size(geometry(functional))...))
+        F = zeros(T, coordinate_size(geometry(functional))..., m)
+        new{T,Nspecies,A,typeof(F)}(α, cond_threshold, rel_absmax_threshold, A[], A[], F)
     end
 end
 
-function _Anderson_update_F(solver::AndersonSolver)
+function _Anderson_update_F(solver::AndersonSolver, s::Int)
     mk = length(solver.ΔρELs) - 1
     F = selectdim(solver.F, ndims(solver.F), 1:mk)
     for i in 1:mk
-        selectdim(F, ndims(F), i) .= solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+        selectdim(F, ndims(F), i) .= solver.ΔρELs[i+1][s] .- solver.ΔρELs[i][s]
     end
     F
 end
 
-function step!(ρ::AbstractArray, solver::AndersonSolver, ρEL::AbstractArray, ΔρEL::AbstractArray)
+function step!(ρ::NTuple{Nspecies,A}, solver::AndersonSolver, ρEL::NTuple{Nspecies,A}, ΔρEL::NTuple{Nspecies,A}) where {Nspecies,A<:AbstractArray}
     # See https://users.wpi.edu/~walker/Papers/anderson_accn_algs_imps.pdf and https://arxiv.org/pdf/2507.11746
     if length(solver.ΔρELs) == size(solver.F)[end]
         popfirst!(solver.ρs)
         popfirst!(solver.ΔρELs)
     end
-    push!(solver.ρs, copy(ρ))
-    push!(solver.ΔρELs, copy(ΔρEL))
-    F = _Anderson_update_F(solver)
-    while size(F)[end] > 0 && cond(F) > solver.cond_threshold
-        popfirst!(solver.ρs)
-        popfirst!(solver.ΔρELs)
-        F = _Anderson_update_F(solver)
-    end
-    @debug "Anderson history size: $(length(solver.ΔρELs))"
-    γs = F \ ΔρEL # == argmin_γs(‖ΔρEL - F * γs‖₂)
-    ρabsmax = maximum(abs, ρ)
-    ρELabsmax = maximum(abs, ρEL)
-    rel_absmax = ρabsmax / ρELabsmax
-    if rel_absmax < 1
-        rel_absmax = 1 / rel_absmax
-    end
-    rel_absmax -= 1
-    ρ .+= solver.α .* ΔρEL
-    if rel_absmax < solver.rel_absmax_threshold
-        @debug "rel_absmax = $rel_absmax < $solver.rel_absmax_threshold = rel_absmax_threshold, using Anderson history"
-        for i in eachindex(γs)
-            ρ .-= γs[i] .* (solver.ρs[i+1] .- solver.ρs[i])
-            ρ .-= solver.α .* γs[i] .* selectdim(F, ndims(F), i) # F[...:i] == solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+    push!(solver.ρs, deepcopy(ρ))
+    push!(solver.ΔρELs, deepcopy(ΔρEL))
+    for s in 1:Nspecies
+        F = _Anderson_update_F(solver, s)
+        while size(F)[end] > 0 && cond(F) > solver.cond_threshold
+            popfirst!(solver.ρs)
+            popfirst!(solver.ΔρELs)
+            F = _Anderson_update_F(solver, s)
+        end
+        @debug "Anderson history size: $(length(solver.ΔρELs))"
+        γs = F \ ΔρEL[s] # == argmin_γs(‖ΔρEL - F * γs‖₂)
+        ρabsmax = maximum(abs, ρ[s])
+        ρELabsmax = maximum(abs, ρEL[s])
+        rel_absmax = ρabsmax / ρELabsmax
+        if rel_absmax < 1
+            rel_absmax = 1 / rel_absmax
+        end
+        rel_absmax -= 1
+        ρ[s] .+= solver.α .* ΔρEL[s]
+        if rel_absmax < solver.rel_absmax_threshold
+            @debug "rel_absmax = $rel_absmax < $solver.rel_absmax_threshold = rel_absmax_threshold, using Anderson history"
+            for i in eachindex(γs)
+                ρ[s] .-= γs[i] .* (solver.ρs[i+1][s] .- solver.ρs[i][s])
+                ρ[s] .-= solver.α .* γs[i] .* selectdim(F, ndims(F), i) # F[...:i] == solver.ΔρELs[i+1] .- solver.ΔρELs[i]
+            end
         end
     end
-    ρ
 end
 
 """
@@ -121,7 +124,7 @@ The remaining keyword arguments override the sane defaults in `default_kwargs` a
 !!! note
     [`FixedPointAcceleration`](https://github.com/s-baumann/FixedPointAcceleration.jl) must be installed and loaded to use this solver.
 """
-FixedPointAccelerationJLSolver(geom; kwargs...) = error("FixedPointAcceleration must be installed and loaded to use FixedPointAccelerationJLSolver")
+FixedPointAccelerationJLSolver(functional; kwargs...) = error("FixedPointAcceleration must be installed and loaded to use FixedPointAccelerationJLSolver")
 
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
@@ -137,11 +140,11 @@ Specify either `μ` or `ρ̄` as a keyword argument.
 
 The function returns a NamedTuple with the following keys:
 
-  - `ρ::AbstractArray`: Latest state of the density profile
-  - `converged::Bool`: Convergence indicator
-  - `iteration::Int`: Iteration count
-  - `ΔρELabsmax::Real`: Latest residue
-  - Further settings and quantities for reproducibility: `functional`, `solver`, `T`, `Vext`, `μ`, `ρ̄`
+  - `ρ`: Latest state of the density profile of all species.
+  - `converged`: Convergence indicator.
+  - `iteration`: Iteration count.
+  - `ΔρELabsmax`: Latest residues.
+  - Further settings and quantities for reproducibility: `functional`, `solver`, `T`, `Vext`, `μ`, `ρ̄`.
 
 !!! note
     If no solution was found, `converged` is `false` and `ρ` contains the density profile of the last iteration.
@@ -149,83 +152,92 @@ The function returns a NamedTuple with the following keys:
 
 # Arguments
 
-  - `T::Real=1.0`: Temperature
-  - `μ::Union{<:Real,Missing}=missing`: Chemical potential
-  - `ρ̄::Union{<:Real,Missing}=missing`: Mean density
-  - `Vext::Union{<:Real,<:AbstractArray,<:Function}=0`: External potential (must be compatible with the underlying geometry of the functional)
-  - `ρ_init::Union{<:Real,<:AbstractArray,<:Function}=0`: Initial density profile
-  - `solver::AbstractSolver=PicardSolver(geometry(functional))`: Solve method
-  - `tol::Real=max(1e-8, eps(100 * one(floattype(functional))))`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation.
-  - `maxiter::Int=10000`: Maximum number of iterations
-  - `iterate_logρ::Bool=false`: Whether to iterate the logarithm of the Euler-Lagrange equation with left-hand side ``\\log\\rho(\\vec{r})``
-  - `callbacks::Union{<:AbstractCallback,<:AbstractVector{<:AbstractCallback},<:Tuple{<:AbstractCallback}}=()`: Callbacks that are invoked in each iteration
+  - `T`: Temperature.
+  - `μ`: Chemical potential of each species. Can be a number or `missing`.
+  - `ρ̄`: Mean density of each species. Can be a number or `missing`.
+  - `Vext`: External potential of each species. Can be given either as a function or an array compatible with the underlying geometry.
+  - `ρ_init`: Initial density profile of each species. Can be given either as a function or an array compatible with the underlying geometry.
+  - `solver`: Solve method.
+  - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation..
+  - `maxiter`: Maximum number of iterations.
+  - `iterate_logρ`: Whether to iterate the logarithm of the Euler-Lagrange equation with left-hand side ``\\log\\rho(\\vec{r})``.
+  - `callbacks`: Callbacks that are invoked in each iteration.
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional; T::Real=1.0, μ::Union{<:Real,Missing}=missing, ρ̄::Union{<:Real,Missing}=missing, Vext::Union{<:Real,<:AbstractArray,<:Function}=0, ρ_init::Union{<:Real,<:AbstractArray,<:Function}=0, solver::AbstractSolver=PicardSolver(geometry(functional)), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, callbacks::Union{<:AbstractCallback,<:Tuple{Vararg{AbstractCallback}},<:AbstractVector{<:AbstractCallback}}=())
-    if ismissing(μ) && ismissing(ρ̄)
-        error("provide a value for either μ or ρ̄")
+function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}; T::Real=1.0, μ=(missing for _ in 1:Nspecies), ρ̄=(missing for _ in 1:Nspecies), Vext=(0 for _ in 1:Nspecies), ρ_init=(0 for _ in 1:Nspecies), solver::AbstractSolver=PicardSolver(functional), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, callbacks::MaybeIterable{AbstractCallback}=()) where {Nspecies}
+    μ, ρ̄, Vext, ρ_init = species_dependent_kwargs_to_tuples(Nspecies, 1; μ, ρ̄, Vext, ρ_init)
+    for s in 1:Nspecies
+        if ismissing(μ[s]) && ismissing(ρ̄[s])
+            error("provide a value for either μ or ρ̄ for species $s")
+        end
+        if !ismissing(μ[s]) && !ismissing(ρ̄[s])
+            error("specify only one of μ or ρ̄ for species $s")
+        end
     end
-    if !ismissing(μ) && !ismissing(ρ̄)
-        error("specify only one of μ or ρ̄")
-    end
-    if callbacks isa AbstractCallback
-        callbacks = (callbacks,)
-    end
-    callbacks = tuple(callbacks...)
+    callbacks = (callbacks...,)
     geom = geometry(functional)
-    Vext = init_array(Vext, geom)
-    ρ = init_array(ρ_init, geom)
+    Vext = ntuple(s -> init_array(Vext[s], geom), Nspecies)
+    ρ = ntuple(s -> init_array(ρ_init[s], geom), Nspecies)
     c1! = c1!_func(functional)
-    set_boundary!(ρ, geom)
+    for s in 1:Nspecies
+        set_boundary!(ρ[s], geom)
+    end
     integrate = integrate_func(geom)
     @info "starting iteration"
     iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks)
 end
 
-function iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks)
+function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks) where {Nspecies}
     geom = geometry(functional)
     d = total_dims(geom)
-    σ = functional.σ
-    c1 = zero(ρ)
-    ρEL = zero(ρ)
-    ΔρEL = zero(ρ)
+    σ = lengthscales(functional)
+    c1 = ntuple(s -> zero(ρ[s]), Nspecies)
+    ρEL = ntuple(s -> zero(ρ[s]), Nspecies)
+    ΔρEL = ntuple(s -> zero(ρ[s]), Nspecies)
+    ΔρELabsmax = ntuple(s -> Inf, Nspecies)
     V = volume(geom)
-    βVext = Vext ./ T
-    βμ_fix = μ / T
-    ρ̄_fix = ρ̄
+    βVext = ntuple(s -> Vext[s] ./ T, Nspecies)
+    βμ_fix = ntuple(s -> μ[s] / T, Nspecies)
+    ρ̄_fix = ntuple(s -> ρ̄[s], Nspecies)
     foreach(init, callbacks)
-    ΔρELabsmax = 0
     iteration = 0
     converged = false
     while true
         # Evaluate one-body direct correlation functional and Euler-Lagrange equation
         c1!(c1, ρ, T)
-        ρEL .= exp.(c1 .- βVext) ./ σ^d
-        set_boundary!(ρEL, geom)
-        if !ismissing(βμ_fix)
-            A = exp(βμ_fix)
+        for s in 1:Nspecies
+            ρEL[s] .= exp.(c1[s] .- βVext[s]) ./ σ[s]^d
+            set_boundary!(ρEL[s], geom)
         end
-        if !ismissing(ρ̄_fix)
-            A = ρ̄_fix * V / integrate(ρEL)
+        # Set constraints and dependent variables
+        A = ntuple(Nspecies) do s
+            if !ismissing(βμ_fix[s])
+                return exp(βμ_fix[s])
+            end
+            if !ismissing(ρ̄_fix[s])
+                return ρ̄_fix[s] * V / integrate(ρEL[s])
+            end
         end
-        ρEL .*= A
-        ΔρEL .= ρEL .- ρ
-        ΔρELabsmax = maximum(abs, ΔρEL)
-        μ = T * log(A)
-        ρ̄ = integrate(ρ) / V
+        μ = ntuple(s -> T * log(A[s]), Nspecies)
+        ρ̄ = ntuple(s -> integrate(ρ[s]) / V, Nspecies)
+        for s in 1:Nspecies
+            ρEL[s] .*= A
+            ΔρEL[s] .= ρEL[s] .- ρ[s]
+        end
+        ΔρELabsmax = ntuple(s -> maximum(abs, ΔρEL[s]), Nspecies)
         # Run callbacks
         if !isempty(callbacks)
             callback_args = CallbackArgs(; functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)
             foreach(callback -> callback(callback_args), callbacks)
         end
         # Check termination conditions (convergence, divergence, maximum number of iterations)
-        if ΔρELabsmax < tol
+        if all(<(tol), ΔρELabsmax)
             @info "converged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax < $tol)"
             converged = true
             break
         end
-        if !isfinite(ΔρELabsmax)
+        if any(!isfinite, ΔρELabsmax)
             @error "diverged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax, tol=$tol)"
             break
         end
@@ -235,17 +247,23 @@ function iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solv
         end
         # Update density profile
         if iterate_logρ
-            clamp!(ρ, eps(), Inf)
-            clamp!(ρEL, eps(), Inf)
-            ρ .= log.(ρ)
-            ρEL .= log.(ρEL)
-            ΔρEL .= ρEL .- ρ
+            for s in 1:Nspecies
+                clamp!(ρ[s], eps(), Inf)
+                clamp!(ρEL[s], eps(), Inf)
+                ρ[s] .= log.(ρ[s])
+                ρEL[s] .= log.(ρEL[s])
+                ΔρEL[s] .= ρEL[s] .- ρ[s]
+            end
         end
         step!(ρ, solver, ρEL, ΔρEL)
         if iterate_logρ
-            ρ .= exp.(ρ)
+            for s in 1:Nspecies
+                ρ[s] .= exp.(ρ[s])
+            end
         end
-        clamp!(ρ, 0, Inf)
+        for s in 1:Nspecies
+            clamp!(ρ[s], 0, Inf)
+        end
         iteration += 1
     end
     return (; ρ, converged, iteration, ΔρELabsmax, tol, functional, solver, T, μ, ρ̄, Vext)

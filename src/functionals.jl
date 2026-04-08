@@ -15,62 +15,101 @@ Return the underlying geometry for which the functional was constructed.
 geometry(functional::AbstractFunctional) = functional.geom
 
 """
-    Ω_func(functional::AbstractFunctional)
+    lengthscales(functional::AbstractFunctional)
+
+Return the length scales (usually the particle sizes) for the given functional.
+"""
+lengthscales(functional::AbstractFunctional) = functional.σ
+
+"""
+    Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
 
 Return a function to evaluate the grand potential ``\\Omega`` for a given `functional`.
 
 The returned function has the following signature:
 
-    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)::Real
+    Ω(ρ::NTuple{Nspecies,<:AbstractArray}, Vext::NTuple{Nspecies,<:AbstractArray}, μ::NTuple{Nspecies,<:Real}, T::Real=1.0)::Real
 """
-function Ω_func(functional::AbstractFunctional)
+function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     Fexc = Fexc_func(functional)
     integrate = integrate_func(geometry(functional))
     idplusext = zeros(coordinate_size(geometry(functional)))
-    function Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)
-        idplusext .= T .* ρ .* (log.(ρ) .- 1.0) .+ ρ .* (Vext .- μ)
-        replace!(idplusext, NaN => 0.0)
-        Fexc(ρ, T) + integrate(idplusext)
+    function Ω(ρ::NTuple{Nspecies,<:AbstractArray}, Vext::NTuple{Nspecies,<:AbstractArray}, μ::NTuple{Nspecies,<:Real}, T::Real=1.0)
+        result = Fexc(ρ, T)
+        for s in 1:Nspecies
+            idplusext .= T .* ρ[s] .* (log.(ρ[s]) .- 1.0) .+ ρ[s] .* (Vext[s] .- μ[s])
+            replace!(idplusext, NaN => 0.0)
+            result += integrate(idplusext)
+        end
+        result
     end
 end
 
 """
-    Fexc_func(functional::AbstractFunctional)
+    Fexc_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
 
 Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([\\rho], T)`` for a given `functional`.
 
 The returned function has the following signature:
 
-    Fexc(ρ::AbstractArray, T::Real=1.0)::Real
+    Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::Real
 """
 Fexc_func(functional::AbstractFunctional)
 
 """
-    c1!_func(functional::AbstractFunctional)
+    c1!_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
 
 Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
 
 The returned function has the following signature:
 
-    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
+    c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
 """
 c1!_func(functional::AbstractFunctional)
 
 """
-    c1_func(functional::AbstractFunctional)
+    c1_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
 
 Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
 
 The returned function has the following signature:
 
-    c1(ρ::AbstractArray, T::Real=1.0)::AbstractArray
+    c1(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::NTuple{Nspecies,<:AbstractArray}
 """
-function c1_func(functional::AbstractFunctional)
+function c1_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     c1! = c1!_func(functional)
-    function c1(ρ::AbstractArray, T::Real=1.0)
-        result = zeros(coordinate_size(geometry(functional)))
+    function c1(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        result = (zeros(coordinate_size(geometry(functional))) for _ in 1:Nspecies)
         c1!(result, ρ, T)
         result
+    end
+end
+
+"""
+    NullFunctional(geom::AbstractGeometry)
+
+Construct a dummy functional which is identically zero.
+Using this functional corresponds to the system being an ideal gas (this may be useful for testing purposes).
+"""
+struct NullFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies} <: AbstractFunctional{T,Geom,Nspecies}
+    σ::NTuple{Nspecies,T}
+    function NullFunctional(geom::Geom; Nspecies=1) where {T<:Real,Geom<:AbstractGeometry{T}}
+        σ = (1 for _ in 1:Nspecies)
+        new{T,Geom,Nspecies}(σ)
+    end
+end
+
+function Fexc_func(functional::NullFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        0.0
+    end
+end
+
+function c1!_func(functional::NullFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        for s in 1:Nspecies
+            result[s] .= 0.0
+        end
     end
 end
 
@@ -93,29 +132,30 @@ CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 CompositeFunctional(geom, RosenfeldFunctional, (LennardJonesMeanFieldFunctional, rcut=3.0))
 ```
 """
-struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T}} <: AbstractFunctional{T,Geom}
+struct CompositeFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,Fs} <: AbstractFunctional{T,Geom,Nspecies}
     geom::Geom
-    σ::T
-    functionals::Vector{<:AbstractFunctional{T,Geom}}
-    function CompositeFunctional(geom::AbstractGeometry, functionals...)
-        functionals = [typeof(f) <: NamedTuple ? f : (f,) for f in functionals]
+    σ::NTuple{Nspecies,T}
+    functionals::Fs
+    function CompositeFunctional(geom::Geom, functionals...) where {T<:Real,Geom<:AbstractGeometry{T}}
+        functionals = [f isa NamedTuple ? f : (f,) for f in functionals]
         # Construct functionals, this might change geom as padding is applied
         [f(geom; kwargs...) for (f, kwargs...) in functionals]
         # Reconstruct the functionals with the padded geometry
-        funcs = [f(geom; kwargs...) for (f, kwargs...) in functionals]
-        σs = [f.σ for f in funcs]
-        all(σ -> σ ≈ σs[1], σs) || throw(ArgumentError("particle sizes σ should be equal"))
-        new{floattype(geom),typeof(geom)}(geom, σs[1], funcs)
+        funcs = ((f(geom; kwargs...) for (f, kwargs...) in functionals)...,)
+        Nspecies = length(lengthscales(funcs[1]))
+        for s in 1:Nspecies
+            for f in funcs
+                f.σ[s] == funcs[1].σ[s] || throw(ArgumentError("particle sizes σ should be equal"))
+            end
+        end
+        new{floattype(geom),typeof(geom),Nspecies,typeof(funcs)}(geom, funcs[1].σ, funcs)
     end
 end
 
-function Fexc_func(functional::CompositeFunctional)
-    Fexcs = []
-    for f in functional.functionals
-        push!(Fexcs, Fexc_func(f))
-    end
-    function Fexc(ρ::AbstractArray, T::Real)
-        result = 0
+function Fexc_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    Fexcs = ((Fexc_func(f) for f in functional.functionals)...,)
+    function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real)
+        result = 0.0
         for Fexc in Fexcs
             result += Fexc(ρ, T)
         end
@@ -123,18 +163,18 @@ function Fexc_func(functional::CompositeFunctional)
     end
 end
 
-function c1!_func(functional::CompositeFunctional)
-    c1!s = []
-    for f in functional.functionals
-        push!(c1!s, c1!_func(f))
-    end
-    c1_result = zeros(coordinate_size(geometry(functional)))
-    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real)
-        result .= 0
+function c1!_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    c1!s = ((c1!_func(f) for f in functional.functionals)...,)
+    c1_result = ntuple(_ -> zeros(coordinate_size(geometry(functional))), Nspecies)
+    function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        for s in 1:Nspecies
+            result[s] .= 0.0
+        end
         for c1! in c1!s
             c1!(c1_result, ρ, T)
-            result .+= c1_result
+            for s in 1:Nspecies
+                result[s] .+= c1_result[s]
+            end
         end
-        result
     end
 end

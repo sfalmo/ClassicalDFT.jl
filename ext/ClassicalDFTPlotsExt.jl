@@ -67,7 +67,10 @@ function (callback::PlotCallback)(args::CallbackArgs)
     else
         callback.ref_p[] = plot()
     end
-    p = plot!(callback.ref_p[], geometry(args.functional), args.ρ; label="ρ", callback.plot_kwargs...)
+    p = plot!(callback.ref_p[], geometry(args.functional), args.ρ[1]; label="ρ[1]", callback.plot_kwargs...)
+    for s in 2:length(args.ρ)
+        plot!(callback.ref_p[], geometry(args.functional), args.ρ[s]; label="ρ[$s]", callback.plot_kwargs...)
+    end
     if callback.ref_p[].backend isa Plots.PlotlyJSBackend
         Plots.PlotlyJS.react!(callback.ref_p[].o, Plots.plotly_series(p) .|> Plots.PlotlyJS.PlotlyBase.GenericTrace, Plots.PlotlyJS.Layout(; Plots.plotly_layout(p)...))
     else

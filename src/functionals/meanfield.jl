@@ -14,11 +14,11 @@ The argument `σ` sets the length scale (particle size), `ϕ_MF_func` is the fun
 
 See also [`CompositeFunctional`](@ref) for using a mean-field functional in combination with another functional (e.g. [Fundamental measure theory (FMT) functionals](@ref) for describing hard-core repulsion) and [`LennardJonesMeanFieldFunctional`](@ref) for a specialization to truncated Lennard-Jones interactions.
 """
-struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}} <: AbstractFunctional{T,Geom}
+struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,A<:AbstractArray{T}} <: AbstractFunctional{T,Geom,Nspecies}
     geom::Geom
-    σ::T
-    ϕ_MF::A
-    function MeanFieldFunctional{T,Geom}(geom::Geom; σ::Real, ϕ_MF_func::Function, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T}}
+    σ::NTuple{Nspecies,T}
+    ϕ_MF::NTuple{Nspecies,NTuple{Nspecies,A}}
+    function MeanFieldFunctional{T,Geom,Nspecies}(geom::Geom; σ::NTuple{Nspecies,<:Real}, ϕ_MF_func::NTuple{Nspecies,NTuple{Nspecies,<:Function}}, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies}
         ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ_MF_func
         coord_axes = coordinate_axes(geom)
         length(coord_axes) == 1 || throw(ArgumentError("currently not implemented for 3D geometry")) # TODO: generalize, only works for (quasi-)1D geometries at the moment
@@ -26,32 +26,55 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},A<:AbstractArray{T}
         if !(geom isa SphericalGeometry)
             rs = rs .- rs[1]
         end
-        ϕ_MF = floattype(geom).(ϕ_MF_func.(rs))
-        if !(geom isa SphericalGeometry)
-            ϕ_MF[2:end] += reverse(ϕ_MF)[1:end-1]
+        ϕ_MF = ntuple(Nspecies) do s1
+            ntuple(Nspecies) do s2
+                floattype(geom).(ϕ_MF_func[s1][s2].(rs))
+            end
         end
-        new{T,Geom,typeof(ϕ_MF)}(geom, σ, ϕ_MF)
+        if !(geom isa SphericalGeometry)
+            for s1 in 1:Nspecies
+                for s2 in 1:Nspecies
+                    ϕ_MF[s1][s2][2:end] .+= reverse(ϕ_MF[s1][s2])[1:end-1]
+                end
+            end
+        end
+        new{T,Geom,Nspecies,typeof(ϕ_MF[1][1])}(geom, σ, ϕ_MF)
     end
 end
 
-function Fexc_func(functional::MeanFieldFunctional)
+function Fexc_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     integrate = integrate_func(geometry(functional))
     conv! = conv!_func(geometry(functional))
-    integrand = zeros(coordinate_size(geometry(functional)))
     ϕ_MF = functional.ϕ_MF
-    function Fexc(ρ::AbstractArray, T::Real=1.0)
-        conv!(integrand, ρ, ϕ_MF)
-        integrand .*= ρ
-        0.5 * integrate(integrand)
+    integrand = zeros(coordinate_size(geometry(functional)))
+    function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        result = 0.0
+        for s1 in 1:Nspecies
+            for s2 in 1:Nspecies
+                conv!(integrand, ρ[s2], ϕ_MF[s1][s2])
+                integrand .*= ρ[s1]
+                result += integrate(integrand)
+            end
+        end
+        0.5 * result
     end
 end
 
-function c1!_func(functional::MeanFieldFunctional)
+function c1!_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     conv! = conv!_func(geometry(functional))
     ϕ_MF = functional.ϕ_MF
-    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
-        conv!(result, ρ, ϕ_MF)
-        result ./= -T
+    conv_result = zeros(coordinate_size(geometry(functional)))
+    function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        for s1 in 1:Nspecies
+            result[s1] .= 0.0
+            conv_result .= 0.0
+            for s2 in 1:Nspecies
+                conv!(conv_result, ρ[s2], ϕ_MF[s1][s2])
+                result[s1] .+= conv_result
+            end
+            result[s1] .*= -1 / T
+        end
+        result
     end
 end
 
@@ -69,8 +92,8 @@ The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
     Be aware that `rcut` is interpreted as an absolute value rather than relative to the given particle size.
     You might want to multiply by `σ` to recover the intended behavior, as done for the default value `rcut = 2.5 * σ`.
 """
-function LennardJonesMeanFieldFunctional(geom::Union{CartesianGeometry{1},SphericalGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
-    function ϕ_LJ_MF(r; σ, ϵ, rcut)
+function LennardJonesMeanFieldFunctional(geom::Union{CartesianGeometry{1},SphericalGeometry}; σ=1, rcut=2.5 .* σ, ϵ=1)
+    function ϕ_LJ_MF(r; σ, rcut, ϵ)
         r /= σ
         rcut /= σ
         rmin = 2^(1 / 6)
@@ -82,15 +105,23 @@ function LennardJonesMeanFieldFunctional(geom::Union{CartesianGeometry{1},Spheri
         end
         0.0
     end
-    ϕ_MF_func(r) = ϕ_LJ_MF(r; σ, ϵ, rcut)
-    MeanFieldFunctional{floattype(geom),typeof(geom)}(geom; σ, ϕ_MF_func, pad=rcut)
+    Nspecies = length(σ)
+    σ, rcut = species_dependent_kwargs_to_tuples(Nspecies, 1; σ, rcut)
+    pad = maximum(rcut)
+    ϵ, = species_dependent_kwargs_to_tuples(Nspecies, 2; ϵ)
+    ϕ_MF_func = ntuple(Nspecies) do s1
+        ntuple(Nspecies) do s2
+            r -> ϕ_LJ_MF(r; σ=0.5 * (σ[s1] + σ[s2]), rcut=0.5 * (rcut[s1] + rcut[s2]), ϵ=ϵ[s1][s2])
+        end
+    end
+    MeanFieldFunctional{floattype(geom),typeof(geom),Nspecies}(geom; σ, ϕ_MF_func, pad)
 end
 
-function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ::Real=1, ϵ::Real=1, rcut::Real=2.5 * σ)
+function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:SphericalShellGeometry}; σ=1, rcut=2.5 .* σ, ϵ=1)
     if geom isa SphericalShellGeometry
-        rcut <= 2 * geom.R_inner || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * R_inner"))
+        any(rcut .<= 2 * geom.R_inner) || throw(ArgumentError("the current implementation of this functional for SphericalShellGeometry is only valid if rcut ≤ 2 * R_inner"))
     end
-    function ϕ_LJ_MF_integratedout(r; σ, ϵ, rcut)
+    function ϕ_LJ_MF_integratedout(r; σ, rcut, ϵ)
         # ϕ_MF(|r⃗|) of the truncated LJ fluid integrated out in planar geometry or in spherical geometry if rcut <= 2 * R_inner
         r /= σ
         rcut /= σ
@@ -103,7 +134,14 @@ function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:Spherica
         end
         0.0
     end
-    ϕ_MF_func(r) = ϕ_LJ_MF_integratedout(r; σ, ϵ, rcut)
-    MeanFieldFunctional{floattype(geom),typeof(geom)}(geom; σ, ϕ_MF_func, pad=rcut)
+    Nspecies = length(σ)
+    σ, rcut = species_dependent_kwargs_to_tuples(Nspecies, 1; σ, rcut)
+    pad = maximum(rcut)
+    ϵ, = species_dependent_kwargs_to_tuples(Nspecies, 2; ϵ)
+    ϕ_MF_func = ntuple(Nspecies) do s1
+        ntuple(Nspecies) do s2
+            r -> ϕ_LJ_MF_integratedout(r; σ=0.5 * (σ[s1] + σ[s2]), rcut=0.5 * (rcut[s1] + rcut[s2]), ϵ=ϵ[s1][s2])
+        end
+    end
+    MeanFieldFunctional{floattype(geom),typeof(geom),Nspecies}(geom; σ, ϕ_MF_func, pad)
 end
-

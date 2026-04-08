@@ -1,12 +1,12 @@
-struct CallbackArgs{F,A,T,I}
+struct CallbackArgs{F,T,A,I}
     functional::F
-    ρ::A
-    Vext::A
+    ρ::Tuple{A}
+    Vext::Tuple{A}
     T::T
-    μ::Union{T,Missing}
-    ρ̄::Union{T,Missing}
-    ΔρEL::A
-    ΔρELabsmax::T
+    μ::Tuple{T}
+    ρ̄::Tuple{T}
+    ΔρEL::Tuple{A}
+    ΔρELabsmax::Tuple{T}
     iteration::I
 end
 
@@ -35,7 +35,7 @@ function (callback::SleepCallback)(args::CallbackArgs)
 end
 
 """
-    PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, io::IO=stdout)
+    PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, colwidth::Int=15, io::IO=stdout)
 
 Print various `quantities` during iteration.
 
@@ -47,8 +47,9 @@ struct PrintCallback <: AbstractCallback
     quantities::Vector{<:String}
     print_funcs::Dict{<:String,Function}
     every::Int
+    colwidth::Int
     io::Union{<:IO,Nothing}
-    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, io::IO=stdout)
+    function PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, colwidth::Int=15, io::IO=stdout)
         print_funcs = Dict(
             "iteration" => args -> args.iteration,
             "‖ΔρEL‖" => args -> args.ΔρELabsmax,
@@ -58,25 +59,33 @@ struct PrintCallback <: AbstractCallback
         )
         quantities ⊆ keys(print_funcs) || throw(ArgumentError("quantities must be ⊆ $(keys(print_funcs))"))
         # This stdout cludge is necessary to make the docs build correctly: https://github.com/JuliaDocs/IOCapture.jl?tab=readme-ov-file#separately-stored-stdout-or-stderr-objects
-        new(quantities, print_funcs, every, io === stdout ? nothing : io)
+        new(quantities, print_funcs, every, colwidth, io === stdout ? nothing : io)
     end
 end
 
 PrintCallback(quantities::String...; kwargs...) = PrintCallback(collect(quantities); kwargs...)
 
 function init(callback::PrintCallback)
-    println(isnothing(callback.io) ? stdout : callback.io, Printf.format(Printf.Format("%-15s"^length(callback.quantities)), callback.quantities...))
+    println(isnothing(callback.io) ? stdout : callback.io, Printf.format(Printf.Format("%-$(callback.colwidth)s"^length(callback.quantities)), callback.quantities...))
 end
 
 function (callback::PrintCallback)(args::CallbackArgs)
     if args.iteration % callback.every != 0
         return
     end
-    values = []
+    io = isnothing(callback.io) ? stdout : callback.io
+    outstr = ""
     for q in callback.quantities
-        push!(values, callback.print_funcs[q](args))
+        value = callback.print_funcs[q](args)
+        outstr *= if value isa Tuple
+            w = callback.colwidth ÷ (length(value) + 1)
+            result = join((Printf.format(Printf.Format("%-$(w)g"), v) for v in value), ",")
+            result
+        else
+            Printf.format(Printf.Format("%-$(callback.colwidth)g"), value)
+        end
     end
-    println(isnothing(callback.io) ? stdout : callback.io, Printf.format(Printf.Format("%-15g"^length(values)), values...))
+    println(io, outstr)
 end
 
 """

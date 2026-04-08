@@ -208,17 +208,29 @@ end
 
 geometry(weights::FMTWeights) = weights.geom
 
-function weighted_densities!(n::Dict, n⃗::Dict, weights::FMTWeights, conv!::Function, ρ::AbstractArray; epssafe=eps(100 * one(floattype(geometry(weights)))))
-    ω = weights.ω
-    ω⃗ = weights.ω⃗
-    for a in weights.linindep_keys_scalar
-        conv!(n[a], ρ, ω[a])
+function weighted_densities!(n::Dict, n⃗::Dict, weights::NTuple{Nspecies,<:FMTWeights{T}}, conv!::Function, ρ::NTuple{Nspecies,<:AbstractArray}; n_buffer=deepcopy(n), n⃗_buffer=deepcopy(n⃗), epssafe=eps(100 * one(T))) where {T,Nspecies}
+    for a in keys(n)
+        n[a] .= zero(eltype(n[a]))
     end
-    for a in weights.linindep_keys_vectorial
-        conv!(n⃗[a], ρ, ω⃗[a])
+    for a in keys(n⃗)
+        n⃗[a] .= zero(eltype(n⃗[a]))
+    end
+    for s in 1:Nspecies
+        for a in weights[s].linindep_keys_scalar
+            conv!(n_buffer[a], ρ[s], weights[s].ω[a])
+        end
+        for a in weights[s].linindep_keys_vectorial
+            conv!(n⃗_buffer[a], ρ[s], weights[s].ω⃗[a])
+        end
+        fill_lindep!(n_buffer, n⃗_buffer, weights[s])
+        for a in keys(n)
+            n[a] .+= n_buffer[a]
+        end
+        for a in keys(n⃗)
+            n⃗[a] .+= n⃗_buffer[a]
+        end
     end
     clamp!(n[maximum(keys(n))], epssafe, 1 - epssafe) # avoid invalid values for volume weight
-    fill_lindep!(n, n⃗, weights)
     n, n⃗
 end
 
@@ -238,65 +250,69 @@ with (scalar and vectorial) weighted densities ``n_\\alpha(\\vec{r}) = (\\omega_
 
 For constructing specific kinds of well-known FMT functionals, see also [Fundamental measure theory (FMT) functionals](@ref).
 """
-struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Kind,Weights<:FMTWeights{T,Geom}} <: AbstractFunctional{T,Geom}
+struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind,Weights<:FMTWeights{T,Geom}} <: AbstractFunctional{T,Geom,Nspecies}
     geom::Geom
-    σ::T
-    weights::Weights
-    function FMTFunctional{T,Geom,Kind}(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Kind}
-        ensure_padding!(geom, σ)
-        weights = FMTWeights(geom; σ, kwargs...)
-        new{T,Geom,Kind,typeof(weights)}(geom, σ, weights)
+    σ::NTuple{Nspecies,T}
+    weights::NTuple{Nspecies,Weights}
+    function FMTFunctional{T,Geom,Nspecies,Kind}(geom::Geom; σ=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind}
+        σ, = species_dependent_kwargs_to_tuples(Nspecies, 1; σ)
+        ensure_padding!(geom, maximum(σ))
+        weights = ((FMTWeights(geom; σ=σ[s], kwargs...) for s in 1:Nspecies)...,)
+        new{T,Geom,Nspecies,Kind,typeof(weights[1])}(geom, σ, weights)
     end
 end
 
-function Fexc_func(functional::FMTFunctional)
+function Fexc_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     weights = functional.weights
     conv! = conv!_func(geometry(functional))
     integrate = integrate_func(geometry(functional))
-    n = deepcopy(weights.ω)
-    n⃗ = deepcopy(weights.ω⃗)
+    n = deepcopy(weights[1].ω)
+    n⃗ = deepcopy(weights[1].ω⃗)
     Φ = zeros(coordinate_size(geometry(functional)))
-    function Fexc(ρ::AbstractArray, T::Real=1.0)
+    function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
         weighted_densities!(n, n⃗, weights, conv!, ρ)
         Φ!(Φ, functional, n, n⃗)
         T * integrate(Φ)
     end
 end
 
-function c1!_func(functional::FMTFunctional)
+function c1!_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     weights = functional.weights
     conv! = conv!_func(geometry(functional))
-    δn_δρ = weights.δn_δρ
-    δn⃗_δρ = weights.δn⃗_δρ
-    n = deepcopy(weights.ω)
-    n⃗ = deepcopy(weights.ω⃗)
+    n = deepcopy(weights[1].ω)
+    n⃗ = deepcopy(weights[1].ω⃗)
+    n_buffer = deepcopy(n)
+    n⃗_buffer = deepcopy(n⃗)
     ∂Φ_∂n = deepcopy(n)
     ∂Φ_∂n⃗ = deepcopy(n⃗)
     conv_result = zeros(coordinate_size(geometry(functional)))
-    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
-        result .= 0
-        weighted_densities!(n, n⃗, weights, conv!, ρ)
+    function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+        weighted_densities!(n, n⃗, weights, conv!, ρ; n_buffer, n⃗_buffer)
         dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, n, n⃗)
-        for a in keys(∂Φ_∂n)
-            conv!(conv_result, ∂Φ_∂n[a], δn_δρ[a])
-            result .-= conv_result
-        end
-        for a in keys(∂Φ_∂n⃗)
-            conv!(conv_result, ∂Φ_∂n⃗[a], δn⃗_δρ[a])
-            result .-= conv_result
+        for s in 1:Nspecies
+            result[s] .= 0.0
+            conv_result .= 0.0
+            for a in keys(∂Φ_∂n)
+                conv!(conv_result, ∂Φ_∂n[a], weights[s].δn_δρ[a])
+                result[s] .-= conv_result
+            end
+            for a in keys(∂Φ_∂n⃗)
+                conv!(conv_result, ∂Φ_∂n⃗[a], weights[s].δn⃗_δρ[a])
+                result[s] .-= conv_result
+            end
         end
         result
     end
 end
 
-const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1}} = FMTFunctional{T,Geom,:Percus}
+const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1},Nspecies} = FMTFunctional{T,Geom,Nspecies,:Percus}
 
 """
     PercusFunctional(geom::AbstractGeometry{<:Real,1}; σ::Real=1)
 
 Construct the Percus functional [J. K. Percus, [J. Stat. Phys. **15**, 505](https://doi.org/10.1007/BF01020803) (1976)] for hard rods with size `σ` in the one-dimensional geometry `geom`.
 """
-PercusFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,1}} = PercusFunctional{T,Geom}(geom; σ, kwargs...)
+PercusFunctional(geom::Geom; σ::MaybeIterable{Real}=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,1}} = PercusFunctional{T,Geom,length(σ)}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::PercusFunctional, n, n⃗)
     @. Φ = -n[0] * log(1 - n[1])
@@ -307,7 +323,7 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::PercusFunctional, n, n⃗)
     @. ∂Φ_∂n[1] = n[0] / (1 - n[1])
 end
 
-const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:Rosenfeld}
+const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3},Nspecies} = FMTFunctional{T,Geom,Nspecies,:Rosenfeld}
 
 """
     RosenfeldFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
@@ -315,7 +331,7 @@ const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
 Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
 """
-RosenfeldFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = RosenfeldFunctional{T,Geom}(geom; σ, kwargs...)
+RosenfeldFunctional(geom::Geom; σ::MaybeIterable{Real}=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = RosenfeldFunctional{T,Geom,length(σ)}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::RosenfeldFunctional, n, n⃗)
     @. Φ = -n[0] * log(1 - n[3]) +
@@ -336,14 +352,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::RosenfeldFunctional, n, n�
                    n[2] * n⃗[2] / (4π * (1 - n[3])^2)
 end
 
-const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBear}
+const WhiteBearFunctional{T<:Real,Geom<:AbstractGeometry{T,3},Nspecies} = FMTFunctional{T,Geom,Nspecies,:WhiteBear}
 
 """
     WhiteBearFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
 
 Construct the White Bear FMT functional [R. Roth et. al., [J. Phys. Condens. Matter **14**, 12063](https://doi.org/10.1088/0953-8984/14/46/313) (2002)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearFunctional{T,Geom}(geom; σ, kwargs...)
+WhiteBearFunctional(geom::Geom; σ::MaybeIterable{Real}=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearFunctional{T,Geom,length(σ)}(geom; σ, kwargs...)
 
 function Φ!(Φ, functional::WhiteBearFunctional, n, n⃗)
     @. Φ = -n[0] * log(1 - n[3]) +
@@ -364,14 +380,14 @@ function dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional::WhiteBearFunctional, n, n�
                    n[2] * n⃗[2] * (n[3] + (1 - n[3])^2 * log(1 - n[3])) / (6π * n[3]^2 * (1 - n[3])^2)
 end
 
-const WhiteBearMkIIFunctional{T<:Real,Geom<:AbstractGeometry{T,3}} = FMTFunctional{T,Geom,:WhiteBearMkII}
+const WhiteBearMkIIFunctional{T<:Real,Geom<:AbstractGeometry{T,3},Nspecies} = FMTFunctional{T,Geom,Nspecies,:WhiteBearMkII}
 
 """
     WhiteBearMkIIFunctional(geom::AbstractGeometry{<:Real,3}; σ::Real=1)
 
 Construct the White Bear MkII FMT functional [H. Hansen-Goos and R. Roth, [J. Phys. Condens. Matter **18**, 8413](https://doi.org/10.1088/0953-8984/18/37/002) (2006)] for hard spheres with diameter `σ` in the geometry `geom`.
 """
-WhiteBearMkIIFunctional(geom::Geom; σ::Real=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearMkIIFunctional{T,Geom}(geom; σ, kwargs...)
+WhiteBearMkIIFunctional(geom::Geom; σ::MaybeIterable{Real}=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = WhiteBearMkIIFunctional{T,Geom,length(σ)}(geom; σ, kwargs...)
 
 f2WBII(n3, logresult) = @. (2 * n3 - n3^2 + 2 * (1 - n3) * logresult) / n3
 df2WBII_dn3(n3, logresult) = @. -(n3 * (2 + n3) + 2 * logresult) / n3^2
