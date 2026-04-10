@@ -79,7 +79,7 @@ using Test
             @testset "$system" begin
                 functional, ρ = test_systems[(system, :periodic, 1.0)]
                 integrate = ClassicalDFT.integrate_func(geometry(functional))
-                weights = functional.weights
+                weights = functional.weights[1]
                 for a in weights.linindep_keys_scalar
                     @test integrate(weights.ω[a]) ≈ expectation["scalar"][a] atol=1e-4
                 end
@@ -149,7 +149,7 @@ using Test
             dr = 0.01
             T, μ = 1.0, 3.0
 
-            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr)
+            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr; boundary=:walls)
             functional_spherical_shell = RosenfeldFunctional(spherical_shell_geom)
             println("SphericalShell")
             ρ_spherical_shell = solve(functional_spherical_shell; T, μ).ρ
@@ -182,14 +182,16 @@ using Test
             R_inner = 1000
             R_outer = R_inner + L
             dr = dz
-            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr)
+            spherical_shell_geom = SphericalShellGeometry(R_inner, R_outer, dr; boundary=:walls)
             functional_spherical_shell = RosenfeldFunctional(spherical_shell_geom)
             println("SphericalShell")
             ρ_spherical_shell = solve(functional_spherical_shell; T, μ).ρ
 
+            rs_spherical_shell = coordinate_axes(spherical_shell_geom)[1]
+            zs_planar = coordinate_axes(planar_geom)[1]
             # spherical shell geometry should recover planar geometry in the limit of large inner radius
             # the following tolerance is heuristic
-            @test maximum(abs, ρ_planar .- ρ_spherical_shell) < 1e-3
+            @test maximum(abs, ρ_planar[zs_planar .> 0 .&& zs_planar .< L] .- ρ_spherical_shell[rs_spherical_shell .> R_inner .&& rs_spherical_shell .< R_outer]) < 1e-3
         end
 
         @testset "3D vs. planar" begin

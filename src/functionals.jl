@@ -8,6 +8,15 @@ floattype(::Type{<:AbstractFunctional{T}}) where {T} = T
 floattype(functional::AbstractFunctional) = floattype(typeof(functional))
 
 """
+    nspecies(::Type{<:AbstractFunctional})
+    nspecies(functional::AbstractFunctional)
+
+Return the number of species that the functional handles.
+"""
+nspecies(::Type{<:AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}}) where {Nspecies} = Nspecies
+nspecies(functional::AbstractFunctional) = nspecies(typeof(functional))
+
+"""
     geometry(functional::AbstractFunctional)
 
 Return the underlying geometry for which the functional was constructed.
@@ -22,13 +31,19 @@ Return the length scales (usually the particle sizes) for the given functional.
 lengthscales(functional::AbstractFunctional) = functional.σ
 
 """
-    Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    Ω_func(functional::AbstractFunctional)
 
 Return a function to evaluate the grand potential ``\\Omega`` for a given `functional`.
 
-The returned function has the following signature:
+The returned function has the following methods:
 
     Ω(ρ::NTuple{Nspecies,<:AbstractArray}, Vext::NTuple{Nspecies,<:AbstractArray}, μ::NTuple{Nspecies,<:Real}, T::Real=1.0)::Real
+
+with the number of species `Nspecies` and
+
+    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)::Real
+
+for single species.
 """
 function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     Fexc = Fexc_func(functional)
@@ -43,46 +58,66 @@ function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspeci
         end
         result
     end
+    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0) = Ω((ρ,), (Vext,), (μ,), T)
 end
 
 """
-    Fexc_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    Fexc_func(functional::AbstractFunctional)
 
-Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([\\rho], T)`` for a given `functional`.
+Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([{\\rho_i}], T)`` for a given `functional`.
 
-The returned function has the following signature:
+The returned function has the following methods:
 
     Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::Real
+
+with the number of species `Nspecies` and
+
+    Fexc(ρ::AbstractArray, T::Real=1.0)::Real
+
+for single species.
 """
 Fexc_func(functional::AbstractFunctional)
 
 """
-    c1!_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    c1!_func(functional::AbstractFunctional)
 
-Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
+Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` according to the given `functional`.
 
-The returned function has the following signature:
+The returned function has the following methods:
 
     c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
+
+with the number of species `Nspecies` and
+
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
+
+for single species.
 """
 c1!_func(functional::AbstractFunctional)
 
 """
-    c1_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+    c1_func(functional::AbstractFunctional)
 
-Return a function to evaluate the one-body direct correlation functional ``c_1(\\vec{r}; [\\rho], T)`` for a given `functional`.
+Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` according to the given `functional`.
 
-The returned function has the following signature:
+The returned function has the following methods:
 
     c1(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::NTuple{Nspecies,<:AbstractArray}
+
+with the number of species `Nspecies` and
+
+    c1(ρ::AbstractArray, T::Real=1.0)::AbstractArray
+
+for single species.
 """
 function c1_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     c1! = c1!_func(functional)
     function c1(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
-        result = (zeros(coordinate_size(geometry(functional))) for _ in 1:Nspecies)
+        result = ntuple(_ -> zeros(coordinate_size(geometry(functional))), Nspecies)
         c1!(result, ρ, T)
         result
     end
+    c1(ρ::AbstractArray, T::Real=1.0) = only(c1((ρ,), T))
 end
 
 """
@@ -103,6 +138,7 @@ function Fexc_func(functional::NullFunctional{<:Real,<:AbstractGeometry,Nspecies
     function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
         0.0
     end
+    Fexc(ρ::AbstractArray, T::Real=1.0) = Fexc((ρ,), T)
 end
 
 function c1!_func(functional::NullFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
@@ -110,7 +146,9 @@ function c1!_func(functional::NullFunctional{<:Real,<:AbstractGeometry,Nspecies}
         for s in 1:Nspecies
             result[s] .= 0.0
         end
+        nothing
     end
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!((result,), (ρ,), T)
 end
 
 """
@@ -120,8 +158,8 @@ Construct a functional that is a sum of other `functionals` in the geometry `geo
 
 A popular example is the FMT + mean-field functional ``F_\\mathrm{exc} = F_\\mathrm{exc}^\\mathrm{FMT} + F_\\mathrm{exc}^\\mathrm{MF}``.
 
-The elements of `functionals` can be constructors of `<:AbstractFunctional`s.
-To override the default keyword arguments, a `NamedTuple` can be provided which contains the constructor of the functional as the first element and suitable keyword arguments in the remaining entries.
+The provided `functionals` should be constructors of `<:AbstractFunctional`s.
+To override the default keyword arguments, a `NamedTuple` can alternatively be given, which contains the constructor of the functional as the first element and suitable keyword arguments in the remaining entries.
 
 # Examples
 ```julia
@@ -161,6 +199,7 @@ function Fexc_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nsp
         end
         result
     end
+    Fexc(ρ::AbstractArray, T::Real=1.0) = Fexc((ρ,), T)
 end
 
 function c1!_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
@@ -168,7 +207,7 @@ function c1!_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nspe
     c1_result = ntuple(_ -> zeros(coordinate_size(geometry(functional))), Nspecies)
     function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
         for s in 1:Nspecies
-            result[s] .= 0.0
+            fill!(result[s], zero(eltype(result[s])))
         end
         for c1! in c1!s
             c1!(c1_result, ρ, T)
@@ -176,5 +215,7 @@ function c1!_func(functional::CompositeFunctional{<:Real,<:AbstractGeometry,Nspe
                 result[s] .+= c1_result[s]
             end
         end
+        nothing
     end
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!((result,), (ρ,), T)
 end

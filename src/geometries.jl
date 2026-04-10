@@ -114,11 +114,11 @@ If there is already sufficient padding, do nothing.
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
 """
-    set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
+    set_boundary!(boundary_func::Function=(r⃗, ai) -> zero(ai), a::AbstractArray, geom::AbstractGeometry)
 
 Set elements of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
 """
-function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::Function=(r⃗, ai) -> zero(ai))
+function set_boundary!(boundary_func, a::AbstractArray, geom::AbstractGeometry)
     for (r⃗, i) in zip(coordinate_mesh(geom), eachindex(a))
         if isboundary(geom, r⃗)
             a[i] = boundary_func(r⃗, a[i])
@@ -126,13 +126,15 @@ function set_boundary!(a::AbstractArray, geom::AbstractGeometry, boundary_func::
     end
 end
 
+set_boundary!(a::AbstractArray, geom::AbstractGeometry) = set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+
 """
     sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
 
 Sum all elements of `a` which are not in the boundary of geometry `geom`.
 """
 function sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
-    mapreduce((r⃗, ai) -> isboundary(geom, r⃗) ? zero(ai) : ai, +, coordinate_mesh(geom), a; init=zero(eltype(a)))
+    mapreduce((r⃗, ai) -> isboundary(geom, r⃗) ? zero(eltype(a)) : ai, +, coordinate_mesh(geom), a; init=zero(eltype(a)))
 end
 
 """
@@ -224,7 +226,7 @@ end
 """
     PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
 
-Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:walls`).
+Construct a planar three-dimensional coordinate system with length `L`, discretization `dz` and boundary conditions `boundary` (one of `:periodic`, `:bulk`, `:walls`).
 All quantities are assumed to depend only on the coordinate ``z`` and to be translationally invariant along the lateral directions ``x`` and ``y``.
 """
 struct PlanarGeometry{T<:Real} <: AbstractGeometry{T,3}
@@ -234,7 +236,7 @@ struct PlanarGeometry{T<:Real} <: AbstractGeometry{T,3}
     boundary::Symbol
     function PlanarGeometry(L::Real, dz::Real; boundary=:periodic)
         L, dz = promote(L, dz)
-        allowed_boundaries = [:periodic, :walls]
+        allowed_boundaries = [:periodic, :bulk, :walls]
         boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dz) && isinteger(L / dz) || throw(ArgumentError("dz must comply with the unit length and L"))
         zs = dz/2:dz:L
@@ -252,12 +254,26 @@ function integrate_func(geom::PlanarGeometry)
 end
 
 function conv!_func(geom::PlanarGeometry; mode=:fft)
-    dx = geom.dz
+    dz = geom.dz
     convplan = mode == :fft ? Convplan(geom.zs) : nothing
-    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dx; mode, convplan)
+    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dz; mode, convplan)
 end
 
 isboundary(geom::PlanarGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
+
+function set_boundary!(a::AbstractArray, geom::PlanarGeometry)
+    if geom.boundary == :bulk
+        pad = geom.rs[end] + geom.dr/2 - geom.L
+        firstvalidindex = round(Int, pad / geom.dr)
+        lastvalidindex = round(Int, (geom.L + pad) / geom.dr)
+        leftvalue = a[firstvalidindex]
+        rightvalue = a[lastvalidindex]
+        set_boundary!((r⃗, ai) -> r⃗[1] < 0 ? leftvalue : rightvalue, a, geom)
+    end
+    if geom.boundary == :walls
+        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+    end
+end
 
 function ensure_padding!(geom::PlanarGeometry, pad::Real)
     if abs(geom.zs[1]) >= pad || geom.boundary == :periodic
@@ -271,7 +287,7 @@ end
 """
     SphericalGeometry(R::Real, dr::Real; boundary=:bulk)
 
-Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`).
+Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`, `:walls`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}
@@ -290,9 +306,9 @@ struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}
 end
 
 """
-    SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:walls)
+    SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:bulk)
 
-Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `R_inner` and outer radius `R_outer` with discretization `dr` and boundary conditions `boundary` (one of `:walls`).
+Construct a spherical three-dimensional coordinate system around a solute in a shell between inner radius `R_inner` and outer radius `R_outer` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`, `:walls`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalShellGeometry{T<:Real} <: AbstractGeometry{T,3}
@@ -301,9 +317,9 @@ struct SphericalShellGeometry{T<:Real} <: AbstractGeometry{T,3}
     dr::T
     rs::Vector{T}
     boundary::Symbol
-    function SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:walls)
+    function SphericalShellGeometry(R_inner::Real, R_outer::Real, dr::Real; boundary=:bulk)
         R_inner, R_outer, dr = promote(R_inner, R_outer, dr)
-        allowed_boundaries = [:walls]
+        allowed_boundaries = [:bulk, :walls]
         boundary ∈ allowed_boundaries || throw(ArgumentError("boundary must be ∈ $allowed_boundaries"))
         isinteger(1 / dr) || throw(ArgumentError("dr must comply with the unit length"))
         rs = R_inner+dr/2:dr:R_outer
@@ -327,13 +343,33 @@ isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_in
 
 function set_boundary!(a::AbstractArray, geom::SphericalGeometry)
     if geom.boundary == :bulk
-        pad = 0.5 * (geom.rs[1] + geom.rs[end] - geom.R)
+        pad = 0.5 * (geom.rs[end] + geom.dr/2 - geom.R)
         lastvalidindex = round(Int, geom.R / geom.dr)
         outervalue = a[lastvalidindex]
-        set_boundary!(a, geom, (r⃗, ai) -> r⃗[1] < geom.R + pad ? outervalue : zero(ai))
+        set_boundary!((r⃗, ai) -> r⃗[1] < geom.R + pad ? outervalue : zero(eltype(a)), a, geom)
     end
     if geom.boundary == :wall
-        set_boundary!(a, geom, (r⃗, ai) -> zero(ai))
+        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+    end
+end
+
+function set_boundary!(a::AbstractArray, geom::SphericalShellGeometry)
+    if geom.boundary == :bulk
+        pad = 0.5 * (geom.rs[end] + geom.dr/2 - geom.R_outer)
+        firstvalidindex = round(Int, (geom.R_inner - geom.rs[1] - geom.dr/2) / geom.dr)
+        lastvalidindex = round(Int, (geom.R_outer - geom.rs[1] - geom.dr/2) / geom.dr)
+        innervalue = a[firstvalidindex]
+        outervalue = a[lastvalidindex]
+        set_boundary!(a, geom) do r⃗, ai
+            if r⃗[1] < geom.R_inner
+                return innervalue
+            else
+                return r⃗[1] < geom.R_outer + pad ? outervalue : zero(eltype(a))
+            end
+        end
+    end
+    if geom.boundary == :walls
+        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
     end
 end
 
@@ -345,11 +381,7 @@ end
 
 function conv!_func(geom::SphericalShellGeometry; mode=:fft)
     rs = geom.rs
-    convplan = if mode == :fft
-        Convplan(geom.rs[1] < 2 * geom.dr ? vcat(-reverse(rs), rs) : rs)
-    else
-        nothing
-    end
+    convplan = mode == :fft ? Convplan(geom.rs[1] < geom.dr ? vcat(-reverse(rs), rs) : rs) : nothing
     (result, fs, gs) -> conv!(result, SphericalShellGeometry, fs, gs, rs; mode, convplan)
 end
 
@@ -363,15 +395,10 @@ function ensure_padding!(geom::SphericalGeometry, pad::Real)
 end
 
 function ensure_padding!(geom::SphericalShellGeometry, pad::Real)
-    # pad <= geom.R_inner || throw(ArgumentError("pad must be ≤ R_inner"))
-    if geom.R_inner - geom.rs[1] + geom.rs[end] - geom.R_outer >= 2 * pad
+    if geom.rs[end] - geom.R_outer >= 2 * pad
         return
     end
     dr = geom.dr
     empty!(geom.rs)
-    if geom.R_inner >= pad
-        append!(geom.rs, -pad+geom.R_inner+dr/2:dr:geom.R_outer+pad)
-    else
-        append!(geom.rs, dr/2:dr:geom.R_outer-geom.R_inner+2*pad)
-    end
+    append!(geom.rs, max(geom.R_inner-pad, 0)+dr/2:dr:geom.R_outer+2*pad)
 end

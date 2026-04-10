@@ -9,17 +9,17 @@ See also [`solve`](@ref), [Solvers](@ref).
 step!(ρ::NTuple{Nspecies,A}, solver::AbstractSolver, ρEL::NTuple{Nspecies,A}, ΔρEL::NTuple{Nspecies,A}) where {Nspecies,A<:AbstractArray}
 
 """
-    PicardSolver(geom::AbstractGeometry; α=0.05, adaptive=false, αmin=0.001)
+    PicardSolver(functional::AbstractFunctional; α::Real=0.05, adaptive::Bool=false, αmin::Real=0.001)
 
-Construct a solver in the geometry `geom` that uses Picard iteration with mixing parameter `α`.
+Construct a solver for the functional `functional` that uses Picard iteration with mixing parameter `α`.
 
 One iteration step has the form
 ```math
-\\rho \\leftarrow (1 - \\alpha) \\rho + \\alpha \\rho_\\mathrm{EL}
+\\rho(\\vec{r}) \\leftarrow (1 - \\alpha) \\rho(\\vec{r}) + \\alpha \\rho_\\mathrm{EL}(\\vec{r})
 ```
-where ``\\rho_\\mathrm{EL}`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho``.
+where ``\\rho_\\mathrm{EL}(\\vec{r})`` is determined by evaluating the right hand side of the Euler-Lagrange equation with ``\\rho(\\vec{r})``.
 
-If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability.
+If `adaptive` is `true`, the solver will reduce ``α`` based on the value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` (but no lower than `αmin`) to ensure stability.
 This might be useful especially during the first few iterations, but note that the adaptation mechanism is rather heuristic.
 
 !!! tip
@@ -46,15 +46,15 @@ function step!(ρ::NTuple{Nspecies,A}, solver::PicardSolver, ρEL::NTuple{Nspeci
 end
 
 """
-    AndersonSolver(geom; m=10, α=0.15, cond_threshold=1000, rel_absmax_threshold=0.1)
+    AndersonSolver(functional::AbstractFunctional; m::Int=10, α::Real=0.15, cond_threshold::Real=1000, rel_absmax_threshold::Real=0.1)
 
-Construct a solver in the geometry `geom` that uses Anderson acceleration with a history of at most `m` previous iterates.
-`α` controls the mixing ratio of old states and new guess similar to [`PicardSolver`](@ref).
+Construct a solver for the functional `functional` that uses Anderson acceleration with a history of at most `m` previous iterates.
+`α` controls the mixing ratio of new guess and old states similar to the corresponding setting in [`PicardSolver`](@ref).
 To ensure numerical stability, the matrix of previous residue differences must have a condition number of at least `cond_threshold`, otherwise old iterates are successively dropped until this threshold is reached.
-Additionally, Anderson acceleration is only invoked if the relative deviation between ``\\Vert \\rho \\Vert_\\infty`` and ``\\Vert \\rho_\\mathrm{EL} \\Vert_\\infty`` is less than `rel_absmax_threshold` (i.e. for states sufficiently close to the solution), otherwise simple mixed Picard iterates are performed.
+Additionally, Anderson acceleration is only invoked if the relative deviation between ``\\Vert \\rho(\\vec{r}) \\Vert_\\infty`` and ``\\Vert \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` is less than `rel_absmax_threshold` (i.e. for states sufficiently close to the solution), otherwise simple mixed Picard iterates are performed.
 
 !!! tip
-    If the iteration fails, reducing the value of `α` might help.
+    If the iteration fails, reducing the value of `α` or tuning the threshold values might help.
 """
 struct AndersonSolver{T<:Real,Nspecies,A<:AbstractArray{T},M} <: AbstractSolver{T}
     α::T
@@ -115,9 +115,9 @@ function step!(ρ::NTuple{Nspecies,A}, solver::AndersonSolver, ρEL::NTuple{Nspe
 end
 
 """
-    FixedPointAccelerationJLSolver(geom; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
+    FixedPointAccelerationJLSolver(functional::AbstractFunctional; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
 
-Construct a solver which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
+Construct a solver for the functional `functional` which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
 [`Algorithm`](https://s-baumann.github.io/FixedPointAcceleration.jl/dev/2_Algorithms/) chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
 The remaining keyword arguments override the sane defaults in `default_kwargs` and are forwarded to [`FixedPointAcceleration.fixed_point_new_input`](https://s-baumann.github.io/FixedPointAcceleration.jl/stable/6_api/#FixedPointAcceleration.fixed_point_new_input).
 
@@ -129,25 +129,25 @@ FixedPointAccelerationJLSolver(functional; kwargs...) = error("FixedPointAcceler
 """
     solve(functional::AbstractFunctional; <keyword arguments>)
 
-Find the density profile ``\\rho(\\vec{r})`` from self-consistent solution of the Euler-Lagrange equation
+Find the density profile ``\\rho_i(\\vec{r})`` of each species ``i`` from self-consistent solution of the Euler-Lagrange equations
 ```math
-\\rho(\\vec{r}) = A \\exp\\left(-\\beta V_\\mathrm{ext}(\\vec{r}) + c_1(\\vec{r}; [\\rho], T)\\right)
+\\rho_i(\\vec{r}) = A_i \\exp\\left(-\\beta V_{\\mathrm{ext},i}(\\vec{r}) + c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)\\right)
 ```
 of classical DFT.
-The direct correlation function ``c_1(\\vec{r}; [\\rho], T)`` is evaluated via the given `functional`.
-The prefactor ``A`` is determined either from the chemical potential ``\\mu`` according to ``A = \\exp(\\beta \\mu)`` or from the target mean density ``\\bar{\\rho}``, in which case ``A`` sets the normalization.
-Specify either `μ` or `ρ̄` as a keyword argument.
+The first argument `functional` determines how to evaluate the species-resolved direct correlation functionals ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)``.
+The prefactors ``A_i`` are determined per species either from the chemical potential ``\\mu_i`` according to ``A_i = \\exp(\\beta \\mu_i)`` or from the target mean density ``\\bar{\\rho}_i``, in which case ``A_i`` sets the normalization.
+Specify either `μ` or `ρ̄` for each species.
 
 The function returns a NamedTuple with the following keys:
 
-  - `ρ`: Latest state of the density profile of all species.
+  - `ρ`: Latest state of the density profiles of all species.
   - `converged`: Convergence indicator.
   - `iteration`: Iteration count.
-  - `ΔρELabsmax`: Latest residues.
+  - `ΔρELabsmax`: Latest species-wise residues.
   - Further settings and quantities for reproducibility: `functional`, `solver`, `T`, `Vext`, `μ`, `ρ̄`.
 
 !!! note
-    If no solution was found, `converged` is `false` and `ρ` contains the density profile of the last iteration.
+    If no solution was found, `converged` is `false` and `ρ` contains the density profiles of the last iteration.
     In this case, it might help to increase `maxiter` or to change the `solver`.
 
 # Arguments
@@ -155,17 +155,27 @@ The function returns a NamedTuple with the following keys:
   - `T`: Temperature.
   - `μ`: Chemical potential of each species. Can be a number or `missing`.
   - `ρ̄`: Mean density of each species. Can be a number or `missing`.
-  - `Vext`: External potential of each species. Can be given either as a function or an array compatible with the underlying geometry.
-  - `ρ_init`: Initial density profile of each species. Can be given either as a function or an array compatible with the underlying geometry.
+  - `Vext`: External potential of each species. Must be compatible with the underlying geometry and can be given either as a function or an array.
+  - `ρ_init`: Initial density profile of each species. Must be compatible with the underlying geometry and can be given either as a function or an array.
   - `solver`: Solve method.
-  - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL} \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}`` is determined from the difference of right and left hand side of the Euler-Lagrange equation..
+  - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` for which convergence is declared. ``\\Delta \\rho_\\mathrm{EL}(\\vec{r})`` is determined from the difference of right and left hand side of the Euler-Lagrange equation..
   - `maxiter`: Maximum number of iterations.
-  - `iterate_logρ`: Whether to iterate the logarithm of the Euler-Lagrange equation with left-hand side ``\\log\\rho(\\vec{r})``.
+  - `iterate_logρ`: Whether take the logarithm of the Euler-Lagrange equation and use ``\\log\\rho(\\vec{r})`` for iteration.
   - `callbacks`: Callbacks that are invoked in each iteration.
+
+!!! tip
+    Species-wise input and output quantities (e.g. `μ`, `Vext`, `ρ`, etc.) are generally handled as `Tuple`s, whereby the contained items correspond individually to the different species.
+    For example, `μ=(1.0, 2.0)` sets the individual chemical potentials of a binary mixture to `1.0` and `2.0`, respectively.
+    Scalar values are applied throughout all species, e.g. `μ=1.0` sets the chemical potential of each component to `1.0`.
+    When only a single species is considered, all species-resolved `Tuple`s contain only a single item.
+    In this case, the keyword argument `squeeze_single_species` (default: `true`) determines whether to "squeeze" out this single item for easier handling.
 
 See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
 function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}; T::Real=1.0, μ=(missing for _ in 1:Nspecies), ρ̄=(missing for _ in 1:Nspecies), Vext=(0 for _ in 1:Nspecies), ρ_init=(0 for _ in 1:Nspecies), solver::AbstractSolver=PicardSolver(functional), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, callbacks::MaybeIterable{AbstractCallback}=()) where {Nspecies}
+    # Vext and ρ_init may be given as a single array which applies to all species. However, an array is iterable and may therefore throw off the following function which normalizes all species-dependent iterables to tuples. Hence, wrap Vext and ρ_init in a tuple to be safe.
+    Vext = Vext isa AbstractArray{<:Real} ? ntuple(_ -> Vext, Nspecies) : Vext
+    ρ_init = ρ_init isa AbstractArray{<:Real} ? ntuple(_ -> ρ_init, Nspecies) : ρ_init
     μ, ρ̄, Vext, ρ_init = species_dependent_kwargs_to_tuples(Nspecies, 1; μ, ρ̄, Vext, ρ_init)
     for s in 1:Nspecies
         if ismissing(μ[s]) && ismissing(ρ̄[s])
@@ -186,6 +196,11 @@ function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies
     integrate = integrate_func(geom)
     @info "starting iteration"
     iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks)
+end
+
+function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,1}; squeeze_single_species::Bool=true, kwargs...)
+    result = invoke(solve, Tuple{AbstractFunctional}, functional; kwargs...)
+    squeeze_single_species ? (; (name => value isa NTuple{1} ? only(value) : value for (name, value) in pairs(result))...) : result
 end
 
 function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, callbacks) where {Nspecies}
@@ -233,16 +248,16 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
         end
         # Check termination conditions (convergence, divergence, maximum number of iterations)
         if all(<(tol), ΔρELabsmax)
-            @info "converged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax < $tol)"
+            @info "converged after $iteration iterations (‖ΔρEL‖ = $(join(ΔρELabsmax, ',')) < $tol)"
             converged = true
             break
         end
         if any(!isfinite, ΔρELabsmax)
-            @error "diverged after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax, tol=$tol)"
+            @error "diverged after $iteration iterations (‖ΔρEL‖ = $(join(ΔρELabsmax, ',')), tol=$tol)"
             break
         end
         if iteration >= maxiter
-            @warn "did not converge after $iteration iterations (‖ΔρEL‖ = $ΔρELabsmax, tol=$tol)"
+            @warn "did not converge after $iteration iterations (‖ΔρEL‖ = $(join(ΔρELabsmax, ',')), tol=$tol)"
             break
         end
         # Update density profile
@@ -266,5 +281,5 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
         end
         iteration += 1
     end
-    return (; ρ, converged, iteration, ΔρELabsmax, tol, functional, solver, T, μ, ρ̄, Vext)
+    (; ρ, converged, iteration, ΔρELabsmax, tol, functional, solver, T, μ, ρ̄, Vext)
 end

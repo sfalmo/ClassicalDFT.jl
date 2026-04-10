@@ -79,8 +79,7 @@ function (callback::PrintCallback)(args::CallbackArgs)
         value = callback.print_funcs[q](args)
         outstr *= if value isa Tuple
             w = callback.colwidth ÷ (length(value) + 1)
-            result = join((Printf.format(Printf.Format("%-$(w)g"), v) for v in value), ",")
-            result
+            join((Printf.format(Printf.Format("%-$(w)g"), v) for v in value), ",")
         else
             Printf.format(Printf.Format("%-$(callback.colwidth)g"), value)
         end

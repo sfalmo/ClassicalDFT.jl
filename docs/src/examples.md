@@ -57,7 +57,7 @@ dz = 0.01
 geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = RosenfeldFunctional(geom)
 T, μ = 1.0, 3.0
-Vext(z) = 0.1 * z
+Vext(z) = 0.05 * z
 ρ = solve(functional; T, μ, Vext).ρ
 plot(geom, ρ, label="ρ")
 savefig("HS_sedimentation.svg"); nothing # hide
@@ -71,7 +71,7 @@ The (truncated) Lennard-Jones fluid is addressed with a hard-sphere functional p
 
 ### Planar hard-wall confinement
 
-In the following, the first few iterations are carried out with the default [`PicardSolver`](@ref) before switching to the [`AndersonSolver`](@ref), which usually accelerates convergence.
+In the following, we utilize the [`AndersonSolver`](@ref), which usually converges much more rapidly compared to the standard [`PicardSolver`](@ref).
 The progress of the iterations is monitored with [`PrintCallback`](@ref).
 
 ```@example
@@ -83,9 +83,9 @@ dz = 0.01
 geom = PlanarGeometry(L, dz; boundary=:walls)
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 T, μ = 1.5, 1.0
+solver = AndersonSolver(functional)
 callbacks = [PrintCallback(["iteration", "‖ΔρEL‖"]; every=10)]
-ρ = solve(functional; T, μ, callbacks, maxiter=50).ρ
-ρ = solve(functional; T, μ, callbacks, ρ_init=ρ, solver=AndersonSolver(geom)).ρ
+ρ = solve(functional; T, μ, solver, callbacks).ρ
 plot(geom, ρ, label="ρ")
 savefig("LJ_walls.svg"); nothing # hide
 ```
@@ -106,7 +106,7 @@ dx = 0.01
 geom = PlanarGeometry(L, dx; boundary=:periodic)
 T = 0.9
 ρ̄ = 0.3
-ρ_init(x) = x < L/2 ? 1 : 0
+ρ_init(x) = x < L/2 ? 1.0 : 0.0
 functional = CompositeFunctional(geom, RosenfeldFunctional, LennardJonesMeanFieldFunctional)
 ρ = solve(functional; T, ρ̄, ρ_init).ρ
 plot(geom, ρ, label="ρ")
@@ -117,9 +117,10 @@ savefig("LJ_coex.svg"); nothing # hide
 
 ## Spherical geometries
 
-[`SphericalGeometry`](@ref) and [`SphericalShellGeometry`](@ref) can be used to describe spherically symmetric setups, with profiles being resolved along the radial coordinate ``r``.
-Unlike in [`SphericalGeometry`](@ref), the radial `r` axis in [`SphericalShellGeometry`](@ref) may also start away from the origin.
-This facilitates efficient calculations of large solutes.
+[`SphericalGeometry`](@ref) and [`SphericalShellGeometry`](@ref) describe spherically symmetric setups, with profiles being resolved along the radial coordinate ``r``.
+The difference between both geometries is how the radial ``r`` axis is constrained:
+In [`SphericalGeometry`](@ref), the ``r`` axis starts at the origin and reaches up to a radius ``R``, while in [`SphericalShellGeometry`](@ref), only a shell between an inner radius ``R_\\mathrm{inner}`` and an outer radius ``R_\\mathrm{outer}`` is considered.
+Of course, for equivalent setups, both geometries yield equivalent results, as demonstrated in the following:
 
 ```@example
 using Plots
@@ -128,7 +129,7 @@ using ClassicalDFT
 R_inner = 5
 R_outer = 15
 dr = 0.01
-geom = SphericalShellGeometry(R_inner, R_outer, dr)
+geom = SphericalShellGeometry(R_inner, R_outer, dr; boundary=:walls)
 functional = RosenfeldFunctional(geom)
 T, μ = 1.0, 3.0
 ρ = solve(functional; T, μ).ρ
@@ -144,10 +145,10 @@ using ClassicalDFT
 
 R = 15
 dr = 0.01
-geom = SphericalGeometry(R, dr)
+geom = SphericalGeometry(R, dr; boundary=:wall)
 functional = RosenfeldFunctional(geom)
 T, μ = 1.0, 3.0
-Vext(r) = r < 5 ? Inf : 0
+Vext(r) = r < 5 ? Inf : 0.0
 ρ = solve(functional; T, μ, Vext).ρ
 plot(geom, ρ, label="ρ")
 savefig("HS_spherical.svg"); nothing # hide

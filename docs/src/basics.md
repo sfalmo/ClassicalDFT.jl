@@ -1,6 +1,6 @@
 # Getting started
 
-The main utility of ClassicalDFT.jl is the [`solve`](@ref) function, which attempts to find a density profile that solves the Euler-Lagrange equation of classical DFT self-consistently.
+The main utility of ClassicalDFT.jl is the [`solve`](@ref) function, which attempts to find the density profiles of all species that solve the set of Euler-Lagrange equations of classical DFT self-consistently.
 
 For this, one needs to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as relevant system parameters (temperature, external potential, chemical potential, etc.).
 
@@ -22,9 +22,9 @@ result = solve(functional; Vext, T, μ)
 ```
 
 !!! tip
-    Details of the iteration can be controlled with various keyword arguments of [`solve`](@ref).
+    Numerical details can be controlled with various keyword arguments of [`solve`](@ref).
 
-To monitor the numerics, [`solve`](@ref) can be provided with [callbacks](@ref Callbacks) which will be invoked in each iteration.
+To monitor the progress, [`solve`](@ref) can be provided with [callbacks](@ref Callbacks) which will be invoked in each iteration.
 For example, [`PrintCallback`](@ref) prints by default the iteration count and the value of ``\Vert \Delta \rho_\mathrm{EL} \Vert_\infty``.
 An automatically updating plot of the density profile can be displayed with [`PlotCallback`](@ref) if the package `Plots` is installed and loaded.
 
