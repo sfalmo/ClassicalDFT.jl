@@ -2,7 +2,7 @@
 
 A Julia package for classical density functional theory
 
-## Install
+## Setup
 
 Type `]` in the Julia REPL to enter the package manager and run
 

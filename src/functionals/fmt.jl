@@ -208,7 +208,7 @@ end
 
 geometry(weights::FMTWeights) = weights.geom
 
-function weighted_densities!(n::Dict, n⃗::Dict, weights::NTuple{Nspecies,<:FMTWeights{T}}, conv!::Function, ρ::NTuple{Nspecies,<:AbstractArray}; n_buffer=deepcopy(n), n⃗_buffer=deepcopy(n⃗), epssafe=eps(100 * one(T))) where {T,Nspecies}
+function weighted_densities!(n::Dict, n⃗::Dict, weights::NTuple{Nspecies,<:FMTWeights{T}}, conv!::F, ρ::NTuple{Nspecies,<:AbstractArray}; n_buffer=deepcopy(n), n⃗_buffer=deepcopy(n⃗), epssafe=eps(100 * one(T))) where {T,Nspecies,F<:Function}
     for a in keys(n)
         fill!(n[a], zero(eltype(n[a])))
     end

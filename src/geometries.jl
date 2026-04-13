@@ -114,19 +114,26 @@ If there is already sufficient padding, do nothing.
 ensure_padding!(geom::AbstractGeometry, pad::Real) = nothing
 
 """
-    set_boundary!(boundary_func::Function=(r⃗, ai) -> zero(ai), a::AbstractArray, geom::AbstractGeometry)
+    set_boundary!(ρ::AbstractArray, geom::AbstractGeometry)
+    set_boundary!(a::AbstractArray, geom::AbstractGeometry, value::Real)
+    set_boundary!(boundary_func::Function, a::AbstractArray, geom::AbstractGeometry)
 
-Set elements of `a` within the boundary of the geometry `geom` to values as specified by `boundary_func` (which by default sets all boundary values to zero).
+Set elements of the density profile `ρ` according to the boundary conditions of geometry `geom` if only those two arguments are provided.
+
+To set all elements of some array `a` to the same value, provide the desired `value` as the third argument.
+For more fine-grained control, a function `boundary_func` can be provided as the first argument, which sets elements of `a` according to this function, which should map from a coordinate `r⃗` within the boundary to a desired value.
 """
-function set_boundary!(boundary_func, a::AbstractArray, geom::AbstractGeometry)
+set_boundary!(ρ::AbstractArray, geom::AbstractGeometry)
+
+function set_boundary!(boundary_func::F, a::AbstractArray, geom::AbstractGeometry) where {F<:Function}
     for (r⃗, i) in zip(coordinate_mesh(geom), eachindex(a))
         if isboundary(geom, r⃗)
-            a[i] = boundary_func(r⃗, a[i])
+            a[i] = boundary_func(r⃗)
         end
     end
 end
 
-set_boundary!(a::AbstractArray, geom::AbstractGeometry) = set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+set_boundary!(a::AbstractArray, geom::AbstractGeometry, value::Real) = set_boundary!(r⃗ -> value, a, geom)
 
 """
     sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
@@ -151,7 +158,7 @@ end
     CartesianGeometry{D}(L⃗, dr⃗; boundary=:periodic)
     CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::NTuple{D,Symbol}=:periodic)
 
-Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary`.
+Construct a `D`-dimensional Cartesian coordinate system with box size `L⃗`, discretization `dr⃗` and boundary conditions `boundary` (if `D` is `1`, one of `:periodic`, `:bulk`, `:walls`, otherwise one of `:periodic`, `:walls`).
 Scalar arguments are interpreted to apply equally for each Cartesian axis.
 
 !!! note
@@ -164,7 +171,7 @@ struct CartesianGeometry{D,T<:Real} <: AbstractGeometry{T,D}
     boundary::NTuple{D,Symbol}
     function CartesianGeometry{D}(L⃗::SVector{D,<:Real}, dr⃗::SVector{D,<:Real}; boundary::NTuple{D,Symbol}=:periodic) where {D}
         L⃗, dr⃗ = promote(L⃗, dr⃗)
-        allowed_boundaries = [:periodic, :walls]
+        allowed_boundaries = D == 1 ? [:periodic, :bulk, :walls] : [:periodic, :walls]
         all([boundary[d] ∈ allowed_boundaries for d in 1:D]) || throw(ArgumentError("elements of boundary must be ∈ $allowed_boundaries"))
         all([isinteger(1 / dr⃗[d]) && isinteger(L⃗[d] / dr⃗[d]) for d in 1:D]) || throw(ArgumentError("dr⃗ must comply with the unit length and L⃗"))
         rs_axes = tuple((dr⃗[d]/2:dr⃗[d]:L⃗[d] for d in 1:D)...)
@@ -212,6 +219,33 @@ function conv!_func(geom::CartesianGeometry{1}; mode=:fft)
 end
 
 isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
+
+function set_boundary!(ρ::AbstractArray, geom::CartesianGeometry{1})
+    if geom.boundary[1] == :bulk
+        pad = geom.rs_axes[1][end] + geom.dr⃗[1] / 2 - geom.L⃗[1]
+        firstvalidindex = round(Int, pad / geom.dr⃗[1])
+        lastvalidindex = round(Int, (geom.L⃗[1] + pad) / geom.dr⃗[1])
+        leftvalue = ρ[firstvalidindex]
+        rightvalue = ρ[lastvalidindex]
+        set_boundary!(r⃗ -> r⃗[1] < 0 ? leftvalue : rightvalue, ρ, geom)
+    end
+    if geom.boundary[1] == :walls
+        set_boundary!(ρ, geom, zero(eltype(ρ)))
+    end
+end
+
+function set_boundary!(ρ::AbstractArray, geom::CartesianGeometry{D}) where {D}
+    walls_dims = findall(==(:walls), geom.boundary)
+    if !isempty(walls_dims)
+        set_boundary!(ρ, geom) do r⃗
+            for d in walls_dims
+                if r⃗[d] < 0 || r⃗[d] > geom.L⃗[d]
+                    return zero(eltype(ρ))
+                end
+            end
+        end
+    end
+end
 
 function ensure_padding!(geom::CartesianGeometry{D}, pad::Real) where {D}
     for d in 1:D
@@ -261,17 +295,17 @@ end
 
 isboundary(geom::PlanarGeometry, r⃗::SVector{1}) = r⃗[1] < 0 || r⃗[1] > geom.L
 
-function set_boundary!(a::AbstractArray, geom::PlanarGeometry)
+function set_boundary!(ρ::AbstractArray, geom::PlanarGeometry)
     if geom.boundary == :bulk
-        pad = geom.rs[end] + geom.dr/2 - geom.L
-        firstvalidindex = round(Int, pad / geom.dr)
-        lastvalidindex = round(Int, (geom.L + pad) / geom.dr)
-        leftvalue = a[firstvalidindex]
-        rightvalue = a[lastvalidindex]
-        set_boundary!((r⃗, ai) -> r⃗[1] < 0 ? leftvalue : rightvalue, a, geom)
+        pad = geom.zs[end] + geom.dz/2 - geom.L
+        firstvalidindex = round(Int, pad / geom.dz)
+        lastvalidindex = round(Int, (geom.L + pad) / geom.dz)
+        leftvalue = ρ[firstvalidindex]
+        rightvalue = ρ[lastvalidindex]
+        set_boundary!(r⃗ -> r⃗[1] < 0 ? leftvalue : rightvalue, ρ, geom)
     end
     if geom.boundary == :walls
-        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+        set_boundary!(ρ, geom, zero(eltype(ρ)))
     end
 end
 
@@ -341,35 +375,35 @@ isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
 isboundary(geom::SphericalShellGeometry, r⃗::SVector{1}) = r⃗[1] < geom.R_inner || r⃗[1] > geom.R_outer
 
-function set_boundary!(a::AbstractArray, geom::SphericalGeometry)
+function set_boundary!(ρ::AbstractArray, geom::SphericalGeometry)
     if geom.boundary == :bulk
         pad = 0.5 * (geom.rs[end] + geom.dr/2 - geom.R)
         lastvalidindex = round(Int, geom.R / geom.dr)
-        outervalue = a[lastvalidindex]
-        set_boundary!((r⃗, ai) -> r⃗[1] < geom.R + pad ? outervalue : zero(eltype(a)), a, geom)
+        outervalue = ρ[lastvalidindex]
+        set_boundary!(r⃗ -> r⃗[1] < geom.R + pad ? outervalue : zero(eltype(ρ)), ρ, geom)
     end
     if geom.boundary == :wall
-        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+        set_boundary!(ρ, geom, zero(eltype(ρ)))
     end
 end
 
-function set_boundary!(a::AbstractArray, geom::SphericalShellGeometry)
+function set_boundary!(ρ::AbstractArray, geom::SphericalShellGeometry)
     if geom.boundary == :bulk
         pad = 0.5 * (geom.rs[end] + geom.dr/2 - geom.R_outer)
         firstvalidindex = round(Int, (geom.R_inner - geom.rs[1] - geom.dr/2) / geom.dr)
         lastvalidindex = round(Int, (geom.R_outer - geom.rs[1] - geom.dr/2) / geom.dr)
-        innervalue = a[firstvalidindex]
-        outervalue = a[lastvalidindex]
-        set_boundary!(a, geom) do r⃗, ai
+        innervalue = ρ[firstvalidindex]
+        outervalue = ρ[lastvalidindex]
+        set_boundary!(ρ, geom) do r⃗
             if r⃗[1] < geom.R_inner
                 return innervalue
             else
-                return r⃗[1] < geom.R_outer + pad ? outervalue : zero(eltype(a))
+                return r⃗[1] < geom.R_outer + pad ? outervalue : zero(eltype(ρ))
             end
         end
     end
     if geom.boundary == :walls
-        set_boundary!((r⃗, ai) -> zero(eltype(a)), a, geom)
+        set_boundary!(ρ, geom, zero(eltype(ρ)))
     end
 end
 
