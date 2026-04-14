@@ -85,7 +85,7 @@ end
 Construct the mean-field functional for the truncated Lennard-Jones fluid in the geometry `geom`.
 
 The truncated Lennard-Jones pair potential between particles of species ``i`` and ``j`` has the form ``\\phi_{ij}(r) = 4 \\epsilon_{ij} ((\\sigma_{ij} / r)^{-12} - (\\sigma_{ij} / r)^{-6})`` for interparticle distance ``r = \\vert\\vec{r} - \\vec{r}'\\vert < r_{\\mathrm{cut},ij}`` and is ``0`` for ``r \\geq r_{\\mathrm{cut},ij}``.
-The attractive part relevant for the mean-field functional is defined as ``\\phi_{\\mathrm{MF},ij}(r) = \\phi_{ij}(r)`` for ``r \\geq r_\\mathrm{min} = 2^{1 / 6} \\sigma_{ij}`` and ``\\phi_{\\mathrm{MF},ij}(r) = -\\epsilon_{ij}`` for ``r < r_{\\mathrm{min},ij}``.
+The attractive part relevant for the mean-field functional is defined as ``\\phi_{\\mathrm{MF},ij}(r) = \\phi_{ij}(r)`` for ``r \\geq r_{\\mathrm{min},ij} = 2^{1 / 6} \\sigma_{ij}`` and ``\\phi_{\\mathrm{MF},ij}(r) = -\\epsilon_{ij}`` for ``r < r_{\\mathrm{min},ij}``.
 
 The arguments `σ`, `ϵ` and `rcut` set the respective parameters.
 

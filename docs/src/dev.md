@@ -23,6 +23,17 @@ coordinate_labels(geom::SphericalGeometry) = ("r",)
 
 ## Implementing custom functionals
 
+### FMT or mean-field functionals
+
+If your new functional is derived from fundamental measure theory (FMT), you merely need to provide a specialization of the functions `Φ!` and `dΦ!`, which calculate the FMT integrand and its derivatives with respect to all weighted densities.
+Refer to `src/functionals/fmt.jl` to see how this is done for the available FMT functionals.
+
+If your functional is of mean-field type, you may use the constructor [`MeanFieldFunctional`](@ref) and provide the mean-field part ``\phi(r)`` of your interaction potential as a function in the keyword argument `ϕ_MF_func`.
+However, be aware that, depending on the considered geometry, ``\phi(r)`` may need to be integrated out first.
+Refer to `src/functionals/meanfield.jl` to see how this is done for the available mean-field functionals.
+
+### General functionals
+
 Your custom functional `MyFunctional{T,Geom,Nspecies}` must be a concrete subtype of `AbstractFunctional{T,Geom,Nspecies}`, and it must hence also have the type parameters `T<:Real`, `Geom<:AbstractGeometry{T}`, and `Nspecies` (you are free to define additional parameters, of course).
 The fields `geom::Geom` and `σ::NTuple{Nspecies,T}` are required and should be set respectively to the considered geometry and the utilized length scales (usually the particle sizes).
 The constructor should have the signature `MyFunctional(geom::AbstractGeometry; σ=1, <further keyword arguments>)` and it may dispatch on concrete geometries, if necessary.
@@ -80,4 +91,4 @@ end
     We use `NTuple{Nspecies}`s for all species-resolved quantities; each item in the tuple corresponds to an individual species.
     This is the reason for the seemingly complicated signature of the returned functions.
     If `Nspecies` is `1`, i.e. if only a single species is considered, the `NTuple` is kind of redundant.
-    For this case, a wrapper method which accepts plain `AbstractArrays` is additionally defined for convenience.
+    For this case, a wrapper method which accepts plain `AbstractArrays` is additionally defined for convenience (though this is optional).

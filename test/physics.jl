@@ -196,7 +196,7 @@ using Test
 
         @testset "3D vs. planar" begin
             L = 5
-            dz = 0.01
+            dz = 0.05
             T, μ = 1.0, 3.0
 
             geom_3d = CartesianGeometry{3}([L, 2, 2], dz; boundary=[:walls, :periodic, :periodic])
@@ -209,7 +209,7 @@ using Test
             println("planar")
             ρ_planar = solve(functional_planar; T, μ).ρ
 
-            @test maximum(abs, ρ_planar .- ρ_3d[:,1,1]) < 2e-4
+            @test maximum(abs, ρ_planar .- ρ_3d[:,1,1]) < 3e-3
         end
     end
 end

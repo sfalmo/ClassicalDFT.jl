@@ -119,7 +119,7 @@ savefig("LJ_coex.svg"); nothing # hide
 
 [`SphericalGeometry`](@ref) and [`SphericalShellGeometry`](@ref) describe spherically symmetric setups, with profiles being resolved along the radial coordinate ``r``.
 The difference between both geometries is how the radial ``r`` axis is constrained:
-In [`SphericalGeometry`](@ref), the ``r`` axis starts at the origin and reaches up to a radius ``R``, while in [`SphericalShellGeometry`](@ref), only a shell between an inner radius ``R_\\mathrm{inner}`` and an outer radius ``R_\\mathrm{outer}`` is considered.
+In [`SphericalGeometry`](@ref), the ``r`` axis starts at the origin and reaches up to a radius ``R``, while in [`SphericalShellGeometry`](@ref), only a shell between an inner radius ``R_\mathrm{inner}`` and an outer radius ``R_\mathrm{outer}`` is considered.
 Of course, for equivalent setups, both geometries yield equivalent results, as demonstrated in the following:
 
 ```@example

@@ -160,7 +160,7 @@ The function returns a NamedTuple with the following keys:
   - `solver`: Solve method. Default: [`PicardSolver`](@ref) with default keyword arguments.
   - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` for which convergence is declared, whereby ``\\Delta \\rho_\\mathrm{EL}(\\vec{r})`` is the difference of right and left hand side of the Euler-Lagrange equation. Default: a reasonable value for the [`floattype`](@ref) of the functional, but no less than `1e-8`
   - `maxiter`: Maximum number of iterations. Default: `10000`
-  - `iterate_logρ`: Whether take the logarithm of the Euler-Lagrange equation and use ``\\log\\rho(\\vec{r})`` for iteration. Default: `false`
+  - `iterate_logρ`: Whether to take the logarithm of the Euler-Lagrange equation and use ``\\log\\rho(\\vec{r})`` for iteration. Default: `false`
   - `boundary_to_NaN`: Whether to set the values of all output arrays to `NaN` within regions that are controlled by the boundary conditions of the considered geometry. Default: `false`
   - `callbacks`: Callbacks that are invoked in each iteration. Default: none
 

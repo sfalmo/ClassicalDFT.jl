@@ -63,9 +63,10 @@ end
     coordinate_mesh(geom::AbstractGeometry)
 
 Return an iterator over the coordinate mesh of `geom`.
+The iterator will visit every coordinate `r⃗` in the system (including those within the boundary regions).
 
 If only the size of the mesh is required, use [`coordinate_size`](@ref).
-To obtain the coordinate axes, see [`coordinate_axes`](@ref).
+To obtain the individual coordinate axes, which make up the components of the mesh, see [`coordinate_axes`](@ref).
 """
 function coordinate_mesh(geom::AbstractGeometry{T}) where {T}
     rs_axes = coordinate_axes(geom)
@@ -204,18 +205,18 @@ function integrate_func(geom::CartesianGeometry)
     fs -> dr * sum_without_boundary(geom, fs)
 end
 
+function conv!_func(geom::CartesianGeometry{1}; mode=:fft)
+    dx = geom.dr⃗[1]
+    convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
+    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dx; mode, convplan)
+end
+
 function conv!_func(geom::Geom; plan_fft_flags=FFTW.ESTIMATE) where {D,T,Geom<:CartesianGeometry{D,T}}
     dr = prod(geom.dr⃗)
     r⃗s = collect(coordinate_mesh(geom))
     convplan_vector = Convplan(r⃗s; plan_fft_flags)
     convplan_scalar = Convplan(similar(r⃗s, T); plan_fft_flags)
     (result, fs, gs) -> conv!(result, Geom, fs, gs, dr; convplan_scalar, convplan_vector)
-end
-
-function conv!_func(geom::CartesianGeometry{1}; mode=:fft)
-    dx = geom.dr⃗[1]
-    convplan = mode == :fft ? Convplan(geom.rs_axes[1]) : nothing
-    (result, fs, gs) -> conv!(result, CartesianGeometry{1}, fs, gs, dx; mode, convplan)
 end
 
 isboundary(geom::CartesianGeometry{D}, r⃗::SVector{D}) where {D} = any(r⃗ .< 0) || any(r⃗ .> geom.L⃗)
@@ -321,7 +322,7 @@ end
 """
     SphericalGeometry(R::Real, dr::Real; boundary=:bulk)
 
-Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`, `:walls`).
+Construct a spherical three-dimensional coordinate system from the origin to the outer radius `R` with discretization `dr` and boundary conditions `boundary` (one of `:bulk`, `:wall`).
 All quantities are assumed to depend only on the radial coordinate ``r``.
 """
 struct SphericalGeometry{T<:Real} <: AbstractGeometry{T,3}

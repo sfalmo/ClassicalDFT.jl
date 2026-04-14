@@ -64,7 +64,7 @@ end
 """
     Fexc_func(functional::AbstractFunctional)
 
-Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([{\\rho_i}], T)`` for a given `functional`.
+Return a function to evaluate the excess free energy ``F_\\mathrm{exc}([\\{\\rho_i\\}], T)`` for a given `functional`.
 
 The returned function has the following methods:
 
@@ -98,7 +98,7 @@ c1!_func(functional::AbstractFunctional)
 """
     c1_func(functional::AbstractFunctional)
 
-Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` according to the given `functional`.
+Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` according to the given `functional`. Contrary to [`c1!_func`](@ref), the result is returned instead of mutated in-place.
 
 The returned function has the following methods:
 

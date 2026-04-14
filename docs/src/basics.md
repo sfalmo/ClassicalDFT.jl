@@ -5,7 +5,7 @@ The main utility of ClassicalDFT.jl is the [`solve`](@ref) function, which attem
 For this, one needs to specify the [geometry](@ref Geometries) of the problem, the [functional](@ref Functionals) which describes internal interactions as well as relevant system parameters (temperature, external potential, chemical potential, etc.).
 
 In the following example, we select [`PlanarGeometry`](@ref), where all quantities depend only on the ``z`` coordinate and are translationally invariant along the ``x`` and ``y`` directions, and we choose implicit hard walls at the boundaries with `boundary=:walls`.
-To describe a confined hard-sphere fluid, a [`RosenfeldFunctional`](@ref) is constructed in this geometry, the external potential `Vext` within the box is set to zero, and typical values for temperature `T` and the chemical potential `μ` are chosen.
+To describe a confined hard-sphere fluid, a [`RosenfeldFunctional`](@ref) is constructed in this geometry, the external potential `Vext` within the box is set to zero, and typical values for temperature `T` and chemical potential `μ` are chosen.
 
 We can pass this setup to the [`solve`](@ref) function, which performs the self-consistent iteration.
 The result is a `NamedTuple` containing the equilibrium density profile `ρ` as a numerical array if the iteration has converged.
