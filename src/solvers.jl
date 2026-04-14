@@ -175,8 +175,8 @@ See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
 """
 function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}; T::Real=1.0, μ=(missing for _ in 1:Nspecies), ρ̄=(missing for _ in 1:Nspecies), Vext=(0 for _ in 1:Nspecies), ρ_init=(0 for _ in 1:Nspecies), solver::AbstractSolver=PicardSolver(functional), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, boundary_to_NaN::Bool=false, callbacks::MaybeIterable{AbstractCallback}=()) where {Nspecies}
     # Vext and ρ_init may be given as a single array which applies to all species. However, an array is iterable and may therefore throw off the following function which normalizes all species-dependent iterables to tuples. Hence, wrap Vext and ρ_init in a tuple to be safe.
-    Vext = Vext isa AbstractArray{<:Real} ? ntuple(_ -> Vext, Nspecies) : Vext
-    ρ_init = ρ_init isa AbstractArray{<:Real} ? ntuple(_ -> ρ_init, Nspecies) : ρ_init
+    Vext = Vext isa AbstractArray{<:Real} ? ntuple(_ -> Vext, Val(Nspecies)) : Vext
+    ρ_init = ρ_init isa AbstractArray{<:Real} ? ntuple(_ -> ρ_init, Val(Nspecies)) : ρ_init
     μ, ρ̄, Vext, ρ_init = species_dependent_kwargs_to_tuples(Nspecies, 1; μ, ρ̄, Vext, ρ_init)
     for s in 1:Nspecies
         if ismissing(μ[s]) && ismissing(ρ̄[s])
@@ -188,8 +188,8 @@ function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies
     end
     callbacks = (callbacks...,)
     geom = geometry(functional)
-    Vext = ntuple(s -> init_array(Vext[s], geom), Nspecies)
-    ρ = ntuple(s -> init_array(ρ_init[s], geom), Nspecies)
+    Vext = ntuple(s -> init_array(Vext[s], geom), Val(Nspecies))
+    ρ = ntuple(s -> init_array(ρ_init[s], geom), Val(Nspecies))
     c1! = c1!_func(functional)
     for s in 1:Nspecies
         set_boundary!(ρ[s], geom)
@@ -209,14 +209,14 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
     geom = geometry(functional)
     d = total_dims(geom)
     σ = lengthscales(functional)
-    c1 = ntuple(s -> zero(ρ[s]), Nspecies)
-    ρEL = ntuple(s -> zero(ρ[s]), Nspecies)
-    ΔρEL = ntuple(s -> zero(ρ[s]), Nspecies)
-    ΔρELabsmax = ntuple(s -> Inf, Nspecies)
+    c1 = ntuple(s -> zero(ρ[s]), Val(Nspecies))
+    ρEL = ntuple(s -> zero(ρ[s]), Val(Nspecies))
+    ΔρEL = ntuple(s -> zero(ρ[s]), Val(Nspecies))
+    ΔρELabsmax = ntuple(s -> Inf, Val(Nspecies))
     V = volume(geom)
-    βVext = ntuple(s -> Vext[s] ./ T, Nspecies)
-    βμ_fix = ntuple(s -> μ[s] / T, Nspecies)
-    ρ̄_fix = ntuple(s -> ρ̄[s], Nspecies)
+    βVext = ntuple(s -> Vext[s] ./ T, Val(Nspecies))
+    βμ_fix = ntuple(s -> μ[s] / T, Val(Nspecies))
+    ρ̄_fix = ntuple(s -> ρ̄[s], Val(Nspecies))
     foreach(init, callbacks)
     iteration = 0
     converged = false
@@ -228,7 +228,7 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
             set_boundary!(ρEL[s], geom)
         end
         # Set constraints and dependent variables
-        A = ntuple(Nspecies) do s
+        A = ntuple(Val(Nspecies)) do s
             if !ismissing(βμ_fix[s])
                 return exp(βμ_fix[s])
             end
@@ -236,13 +236,13 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
                 return ρ̄_fix[s] * V / integrate(ρEL[s])
             end
         end
-        μ = ntuple(s -> T * log(A[s]), Nspecies)
-        ρ̄ = ntuple(s -> integrate(ρ[s]) / V, Nspecies)
+        μ = ntuple(s -> T * log(A[s]), Val(Nspecies))
+        ρ̄ = ntuple(s -> integrate(ρ[s]) / V, Val(Nspecies))
         for s in 1:Nspecies
             ρEL[s] .*= A
             ΔρEL[s] .= ρEL[s] .- ρ[s]
         end
-        ΔρELabsmax = ntuple(s -> maximum(abs, ΔρEL[s]), Nspecies)
+        ΔρELabsmax = ntuple(s -> maximum(abs, ΔρEL[s]), Val(Nspecies))
         # Run callbacks
         if !isempty(callbacks)
             callback_args = CallbackArgs(; functional, ρ, Vext, T, μ, ρ̄, ΔρEL, ΔρELabsmax, iteration)

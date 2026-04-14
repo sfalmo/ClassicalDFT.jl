@@ -12,7 +12,7 @@ The signature should thereby follow `conv!(result::AbstractArray, ::Type{<:Abstr
 # Some fallbacks
 
 """
-    conv(::Type{<:AbstractGeometry}, fs, gs, args...; kwargs...)
+    conv(::Type{<:AbstractGeometry}, fs::AbstractArray, gs::AbstractArray, args...; kwargs...)
 
 Non-mutating convolution function.
 Allocates an appropriate output array which is populated via [`conv!`](@ref).
@@ -106,7 +106,7 @@ function conv_1d_fft!(result::AbstractVector{<:AbstractFloat}, fs::AbstractVecto
 end
 
 """
-    conv!(result, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector, gs::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
+    conv!(result::AbstractVector, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector, gs::AbstractVector, dx::Real=1; mode::Symbol=:fft, kwargs...)
 
 Evaluate a one-dimensional convolution in real or Fourier space (depending on the value of `mode`, which can be `:direct` or `:fft`).
 
@@ -167,7 +167,7 @@ function ifft(::Type{Geom}, f̃⃗s::AbstractArray{ComplexVec,D}, dim1::Int, dim
 end
 
 """
-    conv!(result, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
+    conv!(result::AbstractArray, ::Type{<:CartesianGeometry{D}}, fs::AbstractArray, gs::AbstractArray, dr::Real=1)
 
 Evaluate the convolution of the functions `fs` and `gs` given on a uniform `D`-dimensional Cartesian grid with discretization volume `dr`.
 
@@ -215,11 +215,11 @@ function conv!(result::AbstractArray{T,D}, ::Type{<:CartesianGeometry{D}}, f⃗s
 end
 
 """
-    conv!(result, ::Type{<:SphericalShellGeometry}, fs::AbstractVector, ḡs::AbstractVector, rs::AbstractVector; kwargs...)
+    conv!(result::AbstractVector, ::Type{<:SphericalShellGeometry}, fs::AbstractVector, ḡs::AbstractVector, rs::AbstractVector; kwargs...)
 
 Evaluate the convolution of `fs`, a spherically symmetric function given on a radial grid `rs`, with `ḡs`, a spherically symmetric function integrated out over two of the three Cartesian axes, i.e. projected onto `rs`.
 The projection-slice theorem is used, which allows a reformulation in terms of conventional (one-dimensional) convolutions.
-An advantage of this method over `conv(::Type{<:SphericalGeometry}, ...)` is that `rs` does not need to start at the origin.
+An advantage of convolutions in [`SphericalShellGeometry`](@ref) over those in [`SphericalGeometry`](@ref) is that `rs` does not need to start at the origin.
 
 Elements of `fs` can be scalar (for scalar functions ``f(r)``) or `SVector`s (for vectorial functions ``\\vec{f}(r) = f(r) \\hat{e}_r``).
 Similarly, for `ḡs`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (``\\bar{\\vec{g}}(z) = \\bar{g}(z) \\hat{e}_z``).
@@ -228,7 +228,7 @@ Similarly, for `ḡs`, elements can be scalar (``\\bar{g}(z)``) or `SVector`s (`
 
 See also [`SphericalShellGeometry`](@ref).
 """
-function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
+function conv!(result::AbstractVector, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡs::AbstractVector{<:AbstractFloat}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     offset = 0
     if rs[1] < 2 * dr
@@ -254,7 +254,7 @@ function _conv_spherical_shell_vectorial_part!(Pg⃗s::AbstractVector{<:SVector}
     Pg⃗s .-= [Pg⃗s[end÷2]] # correct offset, the function should be zero in the middle
 end
 
-function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡ⃗s::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
+function conv!(result::AbstractVector, ::Type{<:SphericalShellGeometry}, fs::AbstractVector{<:AbstractFloat}, ḡ⃗s::AbstractVector{<:SVector}, rs::AbstractVector{<:Real}; kwargs...)
     dr = rs[2] - rs[1]
     Pg⃗s = zero(ḡ⃗s)
     _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
@@ -277,7 +277,7 @@ function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, fs::Abst
     nothing
 end
 
-function conv!(result::AbstractArray, ::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
+function conv!(result::AbstractVector, ::Type{<:SphericalShellGeometry}, f⃗s::AbstractVector{<:SVector{1,T}}, ḡ⃗s::AbstractVector{<:SVector{1,T}}, rs::AbstractVector{<:Real}; kwargs...) where {T<:Real}
     dr = rs[2] - rs[1]
     Pg⃗s = zero(ḡ⃗s)
     _conv_spherical_shell_vectorial_part!(Pg⃗s, ḡ⃗s, dr)
@@ -358,7 +358,7 @@ function ifft(::Type{<:SphericalGeometry}, if̃⃗s::AbstractVector{Vec}, rs::Ab
 end
 
 """
-    conv!(result, ::Type{<:SphericalGeometry}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector; kwargs...)
+    conv!(result::AbstractVector, ::Type{<:SphericalGeometry}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector; kwargs...)
 
 Evaluate the convolution of spherically symmetric functions `fs` and `gs` that are given on the radial grid `rs` at half-bin sample points starting at the origin (`dr/2`, `3dr/2`, ..., `R-dr/2`, with discretization `dr` and outer radius `R`).
 The convolution is evaluated in Fourier space using the convolution theorem.
@@ -367,12 +367,12 @@ Elements of both `fs` and `gs` can be scalar (for scalar functions ``a(r)``) or 
 
 See also [`SphericalGeometry`](@ref).
 """
-function conv!(result::AbstractArray, ::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
+function conv!(result::AbstractVector, ::Type{Geom}, fs::AbstractVector, gs::AbstractVector, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
     result .= ifft(Geom, fft(Geom, fs, rs) .* fft(Geom, gs, rs), rs)
     nothing
 end
 
-function conv!(result::AbstractArray, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
+function conv!(result::AbstractVector, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
     result .= -ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
     nothing
 end

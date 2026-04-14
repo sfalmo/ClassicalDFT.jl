@@ -26,8 +26,8 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,A<:Abstrac
         if !(geom isa SphericalGeometry)
             rs = rs .- rs[1]
         end
-        ϕ_MF = ntuple(Nspecies) do s1
-            ntuple(Nspecies) do s2
+        ϕ_MF = ntuple(Val(Nspecies)) do s1
+            ntuple(Val(Nspecies)) do s2
                 floattype(geom).(ϕ_MF_func[s1][s2].(rs))
             end
         end
@@ -42,7 +42,7 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,A<:Abstrac
     end
 end
 
-function Fexc_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function Fexc_func(functional::MeanFieldFunctional, ::Val{Nspecies}) where {Nspecies}
     integrate = integrate_func(geometry(functional))
     conv! = conv!_func(geometry(functional))
     ϕ_MF = functional.ϕ_MF
@@ -58,10 +58,9 @@ function Fexc_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nsp
         end
         0.5 * result
     end
-    Fexc(ρ::AbstractArray, T::Real=1.0) = Fexc((ρ,), T)
 end
 
-function c1!_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function c1!_func(functional::MeanFieldFunctional, ::Val{Nspecies}) where {Nspecies}
     conv! = conv!_func(geometry(functional))
     ϕ_MF = functional.ϕ_MF
     conv_result = zeros(coordinate_size(geometry(functional)))
@@ -74,9 +73,7 @@ function c1!_func(functional::MeanFieldFunctional{<:Real,<:AbstractGeometry,Nspe
             end
             result[s1] .*= -1 / T
         end
-        nothing
     end
-    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!((result,), (ρ,), T)
 end
 
 """
@@ -114,8 +111,8 @@ function LennardJonesMeanFieldFunctional(geom::Union{CartesianGeometry{1},Spheri
     σ, rcut = species_dependent_kwargs_to_tuples(Nspecies, 1; σ, rcut)
     pad = maximum(rcut)
     ϵ, = species_dependent_kwargs_to_tuples(Nspecies, 2; ϵ)
-    ϕ_MF_func = ntuple(Nspecies) do s1
-        ntuple(Nspecies) do s2
+    ϕ_MF_func = ntuple(Val(Nspecies)) do s1
+        ntuple(Val(Nspecies)) do s2
             r -> ϕ_LJ_MF(r; σ=0.5 * (σ[s1] + σ[s2]), rcut=0.5 * (rcut[s1] + rcut[s2]), ϵ=ϵ[s1][s2])
         end
     end
@@ -143,8 +140,8 @@ function LennardJonesMeanFieldFunctional(geom::Union{<:PlanarGeometry,<:Spherica
     σ, rcut = species_dependent_kwargs_to_tuples(Nspecies, 1; σ, rcut)
     pad = maximum(rcut)
     ϵ, = species_dependent_kwargs_to_tuples(Nspecies, 2; ϵ)
-    ϕ_MF_func = ntuple(Nspecies) do s1
-        ntuple(Nspecies) do s2
+    ϕ_MF_func = ntuple(Val(Nspecies)) do s1
+        ntuple(Val(Nspecies)) do s2
             r -> ϕ_LJ_MF_integratedout(r; σ=0.5 * (σ[s1] + σ[s2]), rcut=0.5 * (rcut[s1] + rcut[s2]), ϵ=ϵ[s1][s2])
         end
     end

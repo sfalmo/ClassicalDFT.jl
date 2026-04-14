@@ -26,10 +26,10 @@ function iterable_to_tuple(a; Nspecies, order, name)
             length(a) == Nspecies || throw(ArgumentError("length of iterable argument must match the number of species, got $name = $a but Nspecies = $Nspecies"))
             return a
         else
-            return ntuple(_ -> a, Nspecies)
+            return ntuple(_ -> a, Val(Nspecies))
         end
     end
-    ntuple(Nspecies) do s
+    ntuple(Val(Nspecies)) do s
         ((iterable_to_tuple(a isa Tuple ? a[s] : a; Nspecies, order=order - 1, name))...,)
     end
 end

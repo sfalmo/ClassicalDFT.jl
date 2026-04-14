@@ -40,6 +40,8 @@ The constructor should have the signature `MyFunctional(geom::AbstractGeometry; 
 The number of species `Nspecies` that the functional applies to should be inferred from the provided keyword arguments (e.g. from `σ`).
 
 To make the functional work in a classical DFT calculation, the functions [`Fexc_func`](@ref) and [`c1!_func`](@ref) must be specialized for your concrete functional type.
+Make sure to specialize only the two-argument methods `Fexc_func(::AbstractFunctional, ::Val{Nspecies})` and `c1!_func(::AbstractFunctional, ::Val{Nspecies})` for your custom functional.
+
 The following is a rough sketch of a functional implementing the local density approximation (LDA) for a single species, where ``F_\mathrm{exc}([ρ], T) = \int \mathrm{d}\vec{r} ρ(\vec{r}) f_\mathrm{exc}(ρ(\vec{r}), T)`` with some function ``f_\mathrm{exc}(\rho_b, T)`` that is associated to the bulk equation of state of the considered fluid.
 
 ```julia
@@ -57,9 +59,9 @@ end
 
 fexc(functional::LDAFunctional, ρb, T) = ρb # your fexc function
 
-dfexc_dρ(functional::LDAFunctional, ρb, T) = 1.0 # your fexc derivative
+dfexc(functional::LDAFunctional, ρb, T) = 1.0 # your fexc derivative
 
-function Fexc_func(functional::LDAFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function Fexc_func(functional::LDAFunctional, ::Val{Nspecies}) where {Nspecies}
     Nspecies == 1 || throw(ArgumentError("Nspecies > 1 left as an exercise for the reader"))
     geom = geometry(functional)
     integrate = integrate_func(geom)
@@ -68,27 +70,26 @@ function Fexc_func(functional::LDAFunctional{<:Real,<:AbstractGeometry,Nspecies}
         integrand .= ρ[1] .* fexc.(functional, ρ[1], T)
         integrate(integrand)
     end
-    Fexc(ρ::AbstractArray, T::Real=1.0) = Fexc((ρ,), T)
 end
 
-function c1!_func(functional::LDAFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function c1!_func(functional::LDAFunctional, ::Val{Nspecies}) where {Nspecies}
     Nspecies == 1 || throw(ArgumentError("Nspecies > 1 left as an exercise for the reader"))
     function c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
-        result[1] .= .-(fexc.(functional, ρ[1], T) .+ ρ[1] .* dfexc_dρ.(functional, ρ[1], T)) ./ T
+        result[1] .= .-(fexc.(functional, ρ[1], T) .+ ρ[1] .* dfexc.(functional, ρ[1], T)) ./ T
     end
-    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!((result,), (ρ,), T)
 end
 ```
 
 !!! note
-    [`Fexc_func`](@ref) and [`c1!_func`](@ref) are closures, i.e. functions which return another function.
-    This is done both for performance and convenience:
-    As ``c_1(\vec{r}; [\rho], T)`` (and possibly also ``F_\mathrm{exc}([\rho], T)`` and the grand potential) is calculated repeatedly in the iteration of the Euler-Lagrange equation, it is advisable to preallocate and reuse buffers.
-    However, be aware of the [performance caveats of closures](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-captured) (in short: never reassign captured variables).
-    To further avoid allocations, use [dot-fusing calculations on arrays](https://docs.julialang.org/en/v1/manual/performance-tips/#More-dots:-Fuse-vectorized-operations), as done in the example above.
+    Both [`Fexc_func`](@ref) and [`c1!_func`](@ref) are closures:
+    [`Fexc_func`](@ref) returns a *function* (named `Fexc` above), which is suitable for evaluating the excess free energy ``F_\mathrm{exc}([\{\rho_i\}], T)`` given a set of density profiles `ρ` and the temperature `T`.
+    (We use `NTuple{Nspecies}`s for all species-resolved quantities; each item in the tuple corresponds to an individual species.)
+    Similarly, [`c1!_func`](@ref) should return a *function* (named `c1!` above), with which the species-wise one-body direct correlation functionals  ``c_{1,i}(\vec{r}; [\{\rho_i\}], T)`` can be evaluated and saved in the provided argument `result`.
+    Working with closures is both performant and convenient:
+    As the functionals ``c_{1,i}(\vec{r}; [\{\rho_i\}], T)`` and ``F_\mathrm{exc}([\{\rho_i\}], T)`` may be calculated many times when solving the Euler-Lagrange equations, it is advisable to preallocate and reuse buffers, which is easily achieved with this workflow.
 
-!!! tip
-    We use `NTuple{Nspecies}`s for all species-resolved quantities; each item in the tuple corresponds to an individual species.
-    This is the reason for the seemingly complicated signature of the returned functions.
-    If `Nspecies` is `1`, i.e. if only a single species is considered, the `NTuple` is kind of redundant.
-    For this case, a wrapper method which accepts plain `AbstractArrays` is additionally defined for convenience (though this is optional).
+!!! warning
+    Be aware of and avoid the [performance caveats of closures](https://docs.julialang.org/en/v1/manual/performance-tips/#man-performance-captured).
+    Put briefly: never reassign (`=`) variable bindings, especially if the type cannot be easily determined.
+    Broadcasting (`.=`, `.+=`, `.*=`, etc.) is fine and encouraged.
+    To further reduce allocations, use [dot-fusing calculations on arrays](https://docs.julialang.org/en/v1/manual/performance-tips/#More-dots:-Fuse-vectorized-operations), as done in the example above.

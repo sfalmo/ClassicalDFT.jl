@@ -39,8 +39,9 @@ end
 
 Print various `quantities` during iteration.
 
-Possible elements of `quantities` are `"iteration"`, `"‖ΔρEL‖"`, `"Ω"`, `"μ"`, `"ρ̄"`.
+Possible elements of `quantities` are `"iteration"`, `"‖ΔρEL‖"` (or `"ΔρELabsmax"`), `"Ω"`, `"μ"`, `"ρ̄"`.
 `every` sets the interval in terms of the iteration count to print output.
+`colwidth` sets the column width in terms of the number of characters.
 `io` specifies the output stream to use (this is stdout by default, but could also be a writeable file stream for instance).
 """
 struct PrintCallback <: AbstractCallback
@@ -50,6 +51,7 @@ struct PrintCallback <: AbstractCallback
     colwidth::Int
     io::Union{<:IO,Nothing}
     function PrintCallback(quantities::Vector{<:String}=["iteration", "‖ΔρEL‖"]; every::Int=1, colwidth::Int=15, io::IO=stdout)
+        replace!(quantities, "ΔρELabsmax" => "‖ΔρEL‖")
         print_funcs = Dict(
             "iteration" => args -> args.iteration,
             "‖ΔρEL‖" => args -> args.ΔρELabsmax,

@@ -8,7 +8,7 @@ end
 """
     weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real, R::Real=0.5)
 
-Construct the projected scalar and vectorial weight functions for the uniaxial grid `zs` with discretization interval `dz` and particle radius `R`.
+Construct *projected* weight functions for the uniaxial grid `zs` with discretization interval `dz` and particle radius `R`.
 """
 function weight_functions_projected(zs::AbstractVector{<:Real}, dz::Real=zs[2]-zs[1], R::Real=0.5)
     isinteger(R / dz) || @warn "non-optimal grid spacing $dz for R=$R"
@@ -41,7 +41,7 @@ end
 """
     weight_functions_Fourier(k⃗s::AbstractArray{<:SVector}, R::Real=0.5; p_lanczos::Real=1)
 
-Construct the scalar and vectorial weight functions in Fourier space for the given ``\\vec{k}``-coordinate mesh `k⃗s` and particle radius `R`.
+Construct weight functions in Fourier space for the given ``\\vec{k}``-coordinate mesh `k⃗s` and particle radius `R`.
 """
 function weight_functions_Fourier(k⃗s::A⃗, R::Real=0.5; p_lanczos::Real=1) where {D,T<:Real,Vec<:SVector{D,T},A⃗<:AbstractArray{Vec}}
     k⃗max = reduce((k⃗1, k⃗2) -> max.(abs.(k⃗1), abs.(k⃗2)), k⃗s)
@@ -63,7 +63,7 @@ end
 """
     weight_functions_radial(rs::AbstractVector{<:Real}, dr::Real, R::Real=0.5; weight_construction=:from_Fourier, kwargs...)
 
-Construct the scalar and vectorial weight functions for the given radial grid `rs` with discretization interval `dr` and particle radius `R`.
+Construct weight functions for the given radial grid `rs` with discretization interval `dr` and particle radius `R`.
 `weight_construction` can be:
   - `:from_projected`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗`, which in turn is obtained from `ω̄, ω̄⃗` using the projection-slice theorem.
   - `:from_Fourier`: return the radially symmetric weight functions `ω, ω⃗` constructed from a backtransform of `ω̃, iω̃⃗` evaluated analytically in Fourier space.
@@ -257,12 +257,12 @@ struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind,Weights<:FM
     function FMTFunctional{T,Geom,Nspecies,Kind}(geom::Geom; σ=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind}
         σ, = species_dependent_kwargs_to_tuples(Nspecies, 1; σ)
         ensure_padding!(geom, maximum(σ))
-        weights = ntuple(s -> FMTWeights(geom; σ=σ[s], kwargs...), Nspecies)
+        weights = ntuple(s -> FMTWeights(geom; σ=σ[s], kwargs...), Val(Nspecies))
         new{T,Geom,Nspecies,Kind,eltype(weights)}(geom, σ, weights)
     end
 end
 
-function Fexc_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function Fexc_func(functional::FMTFunctional, ::Val{Nspecies}) where {Nspecies}
     weights = functional.weights
     conv! = conv!_func(geometry(functional))
     integrate = integrate_func(geometry(functional))
@@ -274,10 +274,9 @@ function Fexc_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies}
         Φ!(Φ, functional, n, n⃗)
         T * integrate(Φ)
     end
-    Fexc(ρ::AbstractArray, T::Real=1.0) = Fexc((ρ,), T)
 end
 
-function c1!_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
+function c1!_func(functional::FMTFunctional, ::Val{Nspecies}) where {Nspecies}
     weights = functional.weights
     conv! = conv!_func(geometry(functional))
     n = deepcopy(weights[1].ω)
@@ -301,9 +300,7 @@ function c1!_func(functional::FMTFunctional{<:Real,<:AbstractGeometry,Nspecies})
                 result[s] .-= conv_result
             end
         end
-        nothing
     end
-    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!((result,), (ρ,), T)
 end
 
 const PercusFunctional{T<:Real,Geom<:AbstractGeometry{T,1},Nspecies} = FMTFunctional{T,Geom,Nspecies,:Percus}
@@ -330,7 +327,7 @@ const RosenfeldFunctional{T<:Real,Geom<:AbstractGeometry{T,3},Nspecies} = FMTFun
     RosenfeldFunctional(geom::AbstractGeometry{<:Real,3}; σ=1)
 
 Construct the Rosenfeld FMT functional [Y. Rosenfeld, [Phys. Rev. Lett. **63**, 980](https://doi.org/10.1103/PhysRevLett.63.980) (1989)] for hard spheres with diameter `σ` in the geometry `geom`.
-Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in the original publication.
+Note that the current implementation fixes a sign error [S. Phan et al., [Phys. Rev. E **48**, 618](https://doi.org/10.1103/PhysRevE.48.618) (1993)] in one of the terms of ``\\Phi(\\{n_\\alpha(\\vec{r})\\})`` in Rosenfeld's original publication.
 """
 RosenfeldFunctional(geom::Geom; σ::MaybeIterable{Real}=1, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T,3}} = RosenfeldFunctional{T,Geom,length(σ)}(geom; σ, kwargs...)
 
