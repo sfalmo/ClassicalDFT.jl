@@ -39,15 +39,14 @@ Return a function to evaluate the grand potential
 ```
 where ``F_\\mathrm{id}([\\{\\rho_i\\}], T) = k_B T \\sum_i \\int \\mathrm{d} \\vec{r} \\rho_i(\\vec{r}) (\\log \\rho_i(\\vec{r}) - 1)`` and ``F_\\mathrm{exc}([\\{\\rho_i\\}], T)`` is evaluated according to the given `functional` (see also [`Fexc_func`](@ref)).
 
-The returned function has the following methods:
+The returned function defines the method
 
     Ω(ρ::NTuple{Nspecies,<:AbstractArray}, Vext::NTuple{Nspecies,<:AbstractArray}, μ::NTuple{Nspecies,<:Real}, T::Real=1.0)::Real
 
-with the number of species `Nspecies` and
+where `Nspecies` is the number of species.
+For the case of a single species, the following method is additionally defined:
 
     Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)::Real
-
-for single species.
 """
 function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
     Fexc = Fexc_func(functional)
@@ -74,7 +73,7 @@ The returned function defines the method
 
     Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::Real
 
-with the number of species `Nspecies`.
+where `Nspecies` is the number of species.
 For the case of a single species, the following method is additionally defined:
 
     Fexc(ρ::AbstractArray, T::Real=1.0)::Real
@@ -99,7 +98,7 @@ The returned function defines the method
 
     c1!(result::NTuple{Nspecies,<:AbstractArray}, ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
 
-with the number of species `Nspecies`.
+where `Nspecies` is the number of species.
 For the case of a single species, the following method is additionally defined:
 
     c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
@@ -124,7 +123,7 @@ The returned function defines the method
 
     c1(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)::NTuple{Nspecies,<:AbstractArray}
 
-with the number of species `Nspecies`.
+where `Nspecies` is the number of species.
 For the case of a single species, the following method is additionally defined:
 
     c1(ρ::AbstractArray, T::Real=1.0)::AbstractArray

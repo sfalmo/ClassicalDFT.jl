@@ -20,9 +20,11 @@ export CartesianGeometry,
     floattype, total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv!_func
 export CompositeFunctional,
     NullFunctional,
+    FMTFunctional,
     PercusFunctional,
     RosenfeldFunctional, WhiteBearFunctional, WhiteBearMkIIFunctional,
-    MeanFieldFunctional, LennardJonesMeanFieldFunctional,
+    MeanFieldFunctional,
+    LennardJonesMeanFieldFunctional,
     geometry, Fexc_func, Ω_func, c1!_func, c1_func
 export SleepCallback, PrintCallback, PlotCallback
 export PicardSolver, AndersonSolver, FixedPointAccelerationJLSolver,

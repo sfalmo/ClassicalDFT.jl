@@ -117,7 +117,7 @@ end
 """
     FixedPointAccelerationJLSolver(functional::AbstractFunctional; Algorithm::Symbol=:Anderson, m::Int=10, default_kwargs=(Dampening=0.15, Dampening_With_Input=true), kwargs...)
 
-Construct a solver for the functional `functional` which uses [FixedPointAcceleration.jl](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
+Construct a solver for the functional `functional` which uses the package [FixedPointAcceleration](https://github.com/s-baumann/FixedPointAcceleration.jl) to perform iterations.
 [`Algorithm`](https://s-baumann.github.io/FixedPointAcceleration.jl/dev/2_Algorithms/) chooses the algorithm to use and `m` sets the maximum history size of previous iterations to keep track of.
 The remaining keyword arguments override the sane defaults in `default_kwargs` and are forwarded to [`FixedPointAcceleration.fixed_point_new_input`](https://s-baumann.github.io/FixedPointAcceleration.jl/stable/6_api/#FixedPointAcceleration.fixed_point_new_input).
 
@@ -157,12 +157,12 @@ The function returns a NamedTuple with the following keys:
   - `ρ̄`: Mean density of each species. Can be a number or `missing`. Default: `missing` for all species
   - `Vext`: External potential of each species. Must be compatible with the underlying geometry and can be given either as a function or an array. Default: `0` for all species
   - `ρ_init`: Initial density profile of each species. Must be compatible with the underlying geometry and can be given either as a function or an array. Default: `0` for all species
-  - `solver`: Solve method. Default: [`PicardSolver`](@ref) with default keyword arguments.
-  - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` for which convergence is declared, whereby ``\\Delta \\rho_\\mathrm{EL}(\\vec{r})`` is the difference of right and left hand side of the Euler-Lagrange equation. Default: a reasonable value for the [`floattype`](@ref) of the functional, but no less than `1e-8`
+  - `solver`: [Solve method](@ref Solvers). Default: [`PicardSolver`](@ref) with default keyword arguments
+  - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` for which convergence is declared, whereby ``\\Delta \\rho_\\mathrm{EL}(\\vec{r})`` is the difference of right and left hand side of the Euler-Lagrange equation. Default: a reasonable value for the utilized floating-point precision, but no less than `1e-8`
   - `maxiter`: Maximum number of iterations. Default: `10000`
   - `iterate_logρ`: Whether to take the logarithm of the Euler-Lagrange equation and use ``\\log\\rho(\\vec{r})`` for iteration. Default: `false`
   - `boundary_to_NaN`: Whether to set the values of all output arrays to `NaN` within regions that are controlled by the boundary conditions of the considered geometry. Default: `false`
-  - `callbacks`: Callbacks that are invoked in each iteration. Default: none
+  - `callbacks`: [Callbacks](@ref) that are invoked in each iteration. Default: none
 
 !!! tip
     Species-wise input and output quantities (e.g. `μ`, `Vext`, `ρ`, etc.) are generally handled as `Tuple`s, whereby the contained items correspond individually to the different species.
@@ -171,7 +171,7 @@ The function returns a NamedTuple with the following keys:
     When only a single species is considered, all species-resolved `Tuple`s contain only a single item.
     In this case, the keyword argument `squeeze_single_species` (default: `true`) determines whether to "squeeze" out this single item for easier handling.
 
-See also [Geometries](@ref), [Functionals](@ref), [Callbacks](@ref).
+See also [Geometries](@ref), [Functionals](@ref), [Solvers](@ref), [Callbacks](@ref).
 """
 function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}; T::Real=1.0, μ=(missing for _ in 1:Nspecies), ρ̄=(missing for _ in 1:Nspecies), Vext=(0 for _ in 1:Nspecies), ρ_init=(0 for _ in 1:Nspecies), solver::AbstractSolver=PicardSolver(functional), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, boundary_to_NaN::Bool=false, callbacks::MaybeIterable{AbstractCallback}=()) where {Nspecies}
     # Vext and ρ_init may be given as a single array which applies to all species. However, an array is iterable and may therefore throw off the following function which normalizes all species-dependent iterables to tuples. Hence, wrap Vext and ρ_init in a tuple to be safe.

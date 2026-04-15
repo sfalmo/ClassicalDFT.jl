@@ -16,6 +16,12 @@ function eps_to_zero!(a, epsval=eps(10*maximum(abs, a)))
     replace!(x -> abs(x) > epsval ? x : zero(x), a)
 end
 
+"""
+    iterable_to_tuple(a; Nspecies, order, name)
+
+Convert `a` to a `NTuple{Nspecies}`, which may be nested depending on the value of `order`.
+`a` must have a sensible iterable structure.
+"""
 function iterable_to_tuple(a; Nspecies, order, name)
     if order == 0
         !(a isa Tuple) || throw(ArgumentError("iterable argument must not be nested, got $name = $a"))

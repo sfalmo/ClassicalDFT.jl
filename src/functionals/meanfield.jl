@@ -1,16 +1,10 @@
 """
-    MeanFieldFunctional{T,Geom}(geom::Geom; σ, ϕ_MF_func, pad) where {T<:Real,Geom<:AbstractGeometry{T}}
-
-Construct a mean-field functional in the geometry `geom` with the excess free energy
+Class of mean-field functionals with excess free energy
 ```math
 F_\\mathrm{exc}[\\{\\rho_i\\}] = \\frac{1}{2} \\sum_i \\sum_j \\int \\mathrm{d}\\vec{r} \\int \\mathrm{d}\\vec{r}' \\rho_i(\\vec{r}) \\rho_j(\\vec{r}') \\phi_{\\mathrm{MF},ij}(\\vert\\vec{r} - \\vec{r}'\\vert)
 ```
 where ``\\phi_{\\mathrm{MF},ij}(\\vert\\vec{r} - \\vec{r}'\\vert)`` is the contribution of the pair potential between species ``i`` and ``j`` that is treated via the mean-field/random-phase approximation.
 The argument `σ` sets the length scales (particle sizes), `ϕ_MF_func` are the functions in the above integrand, and `pad` should be chosen manually to provide sufficient padding.
-
-!!! note
-    The function `ϕ_MF_func` must be defined according to the considered geometry `geom` to avoid unexpected results.
-    For instance, in reduced [`PlanarGeometry`](@ref) and [`SphericalShellGeometry`](@ref), one needs to consider the analytical projection of ``\\phi_{\\mathrm{MF},ij}(\\vert\\vec{r} - \\vec{r}'\\vert)``, which is expected in the required integrals and convolutions.
 
 See also [`CompositeFunctional`](@ref) for using a mean-field functional in combination with another functional (e.g. [Fundamental measure theory (FMT) functionals](@ref) for describing hard-core repulsion) and [`LennardJonesMeanFieldFunctional`](@ref) for a specialization to truncated Lennard-Jones interactions.
 """
@@ -18,28 +12,40 @@ struct MeanFieldFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,A<:Abstrac
     geom::Geom
     σ::NTuple{Nspecies,T}
     ϕ_MF::NTuple{Nspecies,NTuple{Nspecies,A}}
-    function MeanFieldFunctional{T,Geom,Nspecies}(geom::Geom; σ::NTuple{Nspecies,<:Real}, ϕ_MF_func::NTuple{Nspecies,NTuple{Nspecies,<:Function}}, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies}
-        ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ_MF_func
-        coord_axes = coordinate_axes(geom)
-        length(coord_axes) == 1 || throw(ArgumentError("currently not implemented for 3D geometry")) # TODO: generalize, only works for (quasi-)1D geometries at the moment
-        rs = coord_axes[1]
-        if !(geom isa SphericalGeometry)
-            rs = rs .- rs[1]
-        end
-        ϕ_MF = ntuple(Val(Nspecies)) do s1
-            ntuple(Val(Nspecies)) do s2
-                floattype(geom).(ϕ_MF_func[s1][s2].(rs))
-            end
-        end
-        if !(geom isa SphericalGeometry)
-            for s1 in 1:Nspecies
-                for s2 in 1:Nspecies
-                    ϕ_MF[s1][s2][2:end] .+= reverse(ϕ_MF[s1][s2])[1:end-1]
-                end
-            end
-        end
-        new{T,Geom,Nspecies,typeof(ϕ_MF[1][1])}(geom, σ, ϕ_MF)
+end
+
+"""
+    MeanFieldFunctional{T,Geom,Nspecies}(geom::Geom; σ::NTuple{Nspecies,<:Real}, ϕ_MF_func::NTuple{Nspecies,NTuple{Nspecies,<:Function}}, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies}
+
+Construct a mean-field functional for `Nspecies` species where the argument `σ` sets the length scales (particle sizes), `ϕ_MF_func` are functions describing the mean-field contribution of interparticle interactions, and `pad` should be chosen manually to provide sufficient padding.
+
+!!! note
+    The function `ϕ_MF_func` must be defined according to the considered geometry `geom` to avoid unexpected results.
+    For instance, in reduced [`PlanarGeometry`](@ref) and [`SphericalShellGeometry`](@ref), one needs to consider the analytical projection of ``\\phi_{\\mathrm{MF},ij}(\\vert\\vec{r} - \\vec{r}'\\vert)``, which is expected in the required integrals and convolutions.
+
+While this constructor is suitable for generic mean-field functionals, consider using specializations for specific interaction types: [`LennardJonesMeanFieldFunctional`](@ref).
+"""
+function MeanFieldFunctional{T,Geom,Nspecies}(geom::Geom; σ::NTuple{Nspecies,<:Real}, ϕ_MF_func::NTuple{Nspecies,NTuple{Nspecies,<:Function}}, pad::Real) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies}
+    ensure_padding!(geom, pad) # this could probably be determined automatically from ϕ_MF_func
+    coord_axes = coordinate_axes(geom)
+    length(coord_axes) == 1 || throw(ArgumentError("currently not implemented for 3D geometry")) # TODO: generalize, only works for (quasi-)1D geometries at the moment
+    rs = coord_axes[1]
+    if !(geom isa SphericalGeometry)
+        rs = rs .- rs[1]
     end
+    ϕ_MF = ntuple(Val(Nspecies)) do s1
+        ntuple(Val(Nspecies)) do s2
+            floattype(geom).(ϕ_MF_func[s1][s2].(rs))
+        end
+    end
+    if !(geom isa SphericalGeometry)
+        for s1 in 1:Nspecies
+            for s2 in 1:Nspecies
+                ϕ_MF[s1][s2][2:end] .+= reverse(ϕ_MF[s1][s2])[1:end-1]
+            end
+        end
+    end
+    MeanFieldFunctional{T,Geom,Nspecies,typeof(ϕ_MF[1][1])}(geom, σ, ϕ_MF)
 end
 
 function Fexc_func(functional::MeanFieldFunctional, ::Val{Nspecies}) where {Nspecies}

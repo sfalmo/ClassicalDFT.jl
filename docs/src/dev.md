@@ -23,10 +23,17 @@ coordinate_labels(geom::SphericalGeometry) = ("r",)
 
 ## Implementing custom functionals
 
-### FMT or mean-field functionals
+### Fundamental measure theory (FMT)
 
 If your new functional is derived from fundamental measure theory (FMT), you merely need to provide a specialization of the functions `Φ!` and `dΦ!`, which calculate the FMT integrand and its derivatives with respect to all weighted densities.
 Refer to `src/functionals/fmt.jl` to see how this is done for the available FMT functionals.
+
+!!! tip
+    You do not need to implement `dΦ!` if [ForwardDiff](https://github.com/JuliaDiff/ForwardDiff.jl) is used.
+    The derivatives are then calculated via forward-mode automatic differentiation.
+    See the corresponding documentation of [Fundamental measure theory (FMT) functionals](@ref) for further details.
+
+### Mean-field
 
 If your functional is of mean-field type, you may use the constructor [`MeanFieldFunctional`](@ref) and provide the mean-field part ``\phi(r)`` of your interaction potential as a function in the keyword argument `ϕ_MF_func`.
 However, be aware that, depending on the considered geometry, ``\phi(r)`` may need to be integrated out first.
