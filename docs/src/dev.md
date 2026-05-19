@@ -53,7 +53,7 @@ The following is a rough sketch of a functional implementing the local density a
 
 ```julia
 using ClassicalDFT
-import ClassicalDFT: AbstractGeometry, AbstractFunctional
+import ClassicalDFT: Fexc_func, c1!_func, AbstractGeometry, AbstractFunctional
 
 struct LDAFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies} <: AbstractFunctional{T,Geom,Nspecies}
     geom::Geom

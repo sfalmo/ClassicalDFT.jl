@@ -144,10 +144,11 @@ Construct a dummy functional which is identically zero.
 Using this functional corresponds to the system being an ideal gas (this may be useful for testing purposes).
 """
 struct NullFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies} <: AbstractFunctional{T,Geom,Nspecies}
+    geom::Geom
     σ::NTuple{Nspecies,T}
     function NullFunctional(geom::Geom; Nspecies=1) where {T<:Real,Geom<:AbstractGeometry{T}}
-        σ = (1 for _ in 1:Nspecies)
-        new{T,Geom,Nspecies}(σ)
+        σ = ntuple(_ -> 1, Nspecies)
+        new{T,Geom,Nspecies}(geom, σ)
     end
 end
 

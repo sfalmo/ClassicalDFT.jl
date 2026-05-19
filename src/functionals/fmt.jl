@@ -254,14 +254,21 @@ struct FMTFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind,DiffΦMode,
     geom::Geom
     σ::NTuple{Nspecies,T}
     weights::NTuple{Nspecies,Weights}
-    function FMTFunctional{T,Geom,Nspecies,Kind}(geom::Geom; σ=1, dΦ_mode=:analytic, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind}
-        allowed_dΦ_modes = [:analytic, :ForwardDiff]
-        dΦ_mode ∈ allowed_dΦ_modes || throw(ArgumentError("dΦ_mode must be ∈ $allowed_dΦ_modes"))
-        σ, = species_dependent_kwargs_to_tuples(Nspecies, 1; σ)
-        ensure_padding!(geom, maximum(σ))
-        weights = ntuple(s -> FMTWeights(geom; σ=σ[s], kwargs...), Val(Nspecies))
-        new{T,Geom,Nspecies,Kind,dΦ_mode,eltype(weights)}(geom, σ, weights)
+    function FMTFunctional{T,Geom,Nspecies,Kind,DiffΦMode}(geom, σ, weights) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind,DiffΦMode}
+        new{T,Geom,Nspecies,Kind,DiffΦMode,eltype(weights)}(geom, σ, weights)
     end
+end
+
+function FMTFunctional{T,Geom,Nspecies,Kind}(geom::Geom; σ=1, dΦ_mode=:analytic, kwargs...) where {T<:Real,Geom<:AbstractGeometry{T},Nspecies,Kind}
+    allowed_dΦ_modes = [:analytic, :ForwardDiff]
+    dΦ_mode ∈ allowed_dΦ_modes || throw(ArgumentError("dΦ_mode must be ∈ $allowed_dΦ_modes"))
+    σ, = species_dependent_kwargs_to_tuples(Nspecies, 1; σ)
+    ensure_padding!(geom, maximum(σ))
+    weights = ntuple(s -> FMTWeights(geom; σ=σ[s], kwargs...), Val(Nspecies))
+    if dΦ_mode == :ForwardDiff
+        return FMTFunctional{T,Geom,Nspecies,Kind,:ForwardDiff,eltype(weights)}(geom, σ, weights)
+    end
+    FMTFunctional{T,Geom,Nspecies,Kind,:analytic}(geom, σ, weights)
 end
 
 dΦ_mode(::Type{<:FMTFunctional{<:Real,<:AbstractGeometry,Nspecies,Kind,DiffΦMode}}) where {Nspecies,Kind,DiffΦMode} = DiffΦMode
@@ -275,9 +282,11 @@ function Fexc_func(functional::FMTFunctional, ::Val{Nspecies}) where {Nspecies}
     integrate = integrate_func(geometry(functional))
     n = deepcopy(weights[1].ω)
     n⃗ = deepcopy(weights[1].ω⃗)
+    n_buffer = deepcopy(n)
+    n⃗_buffer = deepcopy(n⃗)
     Φ = zeros(coordinate_size(geometry(functional)))
     function Fexc(ρ::NTuple{Nspecies,<:AbstractArray}, T::Real=1.0)
-        weighted_densities!(n, n⃗, weights, conv!, ρ)
+        weighted_densities!(n, n⃗, weights, conv!, ρ; n_buffer, n⃗_buffer)
         Φ!(Φ, functional, n, n⃗)
         T * integrate(Φ)
     end
