@@ -4,6 +4,9 @@ using EnzymeCore: EnzymeRules, Const, Duplicated, Active, make_zero!
 using EnzymeCore.EnzymeRules: AugmentedReturn, FwdConfig, RevConfigWidth
 using ClassicalDFT: ClassicalDFT, AbstractGeometry, conv!, Convplan
 
+# We have to provide a custom rule for convolutions as these will in general use FFTs internally, which Enzyme cannot differentiate at the moment.
+# All this mess below basically tells Enzyme that ∂(f ⋆ g) = ∂f ⋆ g + f ⋆ ∂g, i.e. the product rule.
+
 EnzymeRules.inactive_type(::Type{<:Convplan}) = true
 EnzymeRules.inactive_kwarg(func::typeof(conv!), args...; kwargs...) = nothing
 
@@ -29,11 +32,12 @@ function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, func::Const{typ
 end
 
 function EnzymeRules.reverse(config::RevConfigWidth{1}, func::Const{typeof(conv!)}, ::Type{Const{Nothing}}, tape, result::Duplicated, ::Const{Type{Geom}}, fs::Duplicated, gs::Duplicated, args...; kwargs...) where {Geom<:AbstractGeometry}
-    buffer = similar(result.val)
-    func.val(buffer, Geom, result.dval, gs.val, getproperty.(args, :val)...; kwargs...)
-    fs.dval .+= buffer
-    func.val(buffer, Geom, fs.val, result.dval, getproperty.(args, :val)...; kwargs...)
-    gs.dval .+= buffer
+    dfs = similar(fs.dval)
+    func.val(dfs, Geom, result.dval, gs.val, getproperty.(args, :val)...; kwargs...)
+    fs.dval .+= dfs
+    dgs = similar(gs.dval)
+    func.val(dgs, Geom, fs.val, result.dval, getproperty.(args, :val)...; kwargs...)
+    gs.dval .+= dgs
     make_zero!(result.dval)
     (nothing, nothing, nothing, nothing, (arg isa Active ? 0.0 : nothing for arg in args)...)
 end

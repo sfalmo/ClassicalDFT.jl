@@ -216,10 +216,11 @@ function weighted_densities!(n::Dict, n⃗::Dict, weights::NTuple{Nspecies,<:FMT
         fill!(n⃗[a], zero(eltype(n⃗[a])))
     end
     for s in 1:Nspecies
-        for a in weights[s].linindep_keys_scalar
+        # Using map instead of a for-loop here fixes a quirk of Enzyme when trying to use reverse mode autodiff
+        map(weights[s].linindep_keys_scalar) do a
             conv!(n_buffer[a], ρ[s], weights[s].ω[a])
         end
-        for a in weights[s].linindep_keys_vectorial
+        map(weights[s].linindep_keys_vectorial) do a
             conv!(n⃗_buffer[a], ρ[s], weights[s].ω⃗[a])
         end
         fill_lindep!(n_buffer, n⃗_buffer, weights[s])

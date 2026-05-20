@@ -3,6 +3,10 @@ module ClassicalDFTChainRulesCoreExt
 using ChainRulesCore: ChainRulesCore
 using ClassicalDFT: conv, conv!
 
+# Provide custom rules for convolutions, which satisfy the product rule ∂(f ⋆ g) = ∂f ⋆ g + f ⋆ ∂g.
+# These are currently not very useful, though.
+# The rest of the code relies heavily on mutating semantics, which are poorly supported by autodiff packages based on ChainRulesCore, see https://juliadiff.org/ChainRulesCore.jl/stable/rule_author/superpowers/mutation_support.html.
+
 function ChainRulesCore.frule((_, _, ḟs, ġs, _...), ::typeof(conv), Geom, fs, gs, args...; kwargs...)
     return conv(Geom, fs, gs, args...; kwargs...), conv(Geom, ḟs, gs, args...; kwargs...) .+ conv(Geom, fs, ġs, args...; kwargs...)
 end

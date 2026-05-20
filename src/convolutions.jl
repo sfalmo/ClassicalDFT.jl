@@ -116,7 +116,7 @@ Elements of `fs` and `gs` can be scalar or `SVector`s.
 See also [`conv_1d_direct!`](@ref), [`conv_1d_fft!`](@ref).
 """
 function conv!(result::AbstractVector{T}, ::Type{<:CartesianGeometry{1}}, fs::AbstractVector{T}, gs::AbstractVector{T}, dx::Real=1; mode::Symbol=:fft, kwargs...) where {T<:AbstractFloat}
-    mode == :fft ? conv_1d_fft!(result, fs, gs, dx; kwargs...) : conv_1d_direct!(result, fs, gs, dx; kwargs...)
+    mode == :fft ? conv_1d_fft!(result, fs, gs, dx; kwargs...) : conv_1d_direct!(result, fs, gs, dx)
 end
 
 function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{T}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
@@ -124,7 +124,7 @@ function conv!(result::AbstractVector{Vec}, ::Type{Geom}, fs::AbstractVector{T},
     conv!(reinterpret(T, result), Geom, fs, reinterpret(T, g⃗s), dx; kwargs...)
 end
 
-conv!(result, ::Type{Geom}, f⃗s::AbstractVector{Vec}, gs::AbstractVector{T}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)
+conv!(result::AbstractVector{Vec}, ::Type{Geom}, f⃗s::AbstractVector{Vec}, gs::AbstractVector{T}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}} = conv!(result, Geom, gs, f⃗s, dx; kwargs...)
 
 function conv!(result::AbstractVector{T}, ::Type{Geom}, f⃗s::AbstractVector{Vec}, g⃗s::AbstractVector{Vec}, dx::Real=1; kwargs...) where {T<:AbstractFloat,Vec<:SVector{1,T},Geom<:CartesianGeometry{1}}
     conv!(result, Geom, reinterpret(T, f⃗s), reinterpret(T, g⃗s), dx; kwargs...)
@@ -373,6 +373,6 @@ function conv!(result::AbstractVector, ::Type{Geom}, fs::AbstractVector, gs::Abs
 end
 
 function conv!(result::AbstractVector, ::Type{Geom}, f⃗s::AbstractVector{<:SVector{1}}, g⃗s::AbstractVector{<:SVector{1}}, rs::AbstractVector{<:Real}) where {Geom<:SphericalGeometry}
-    result .= -ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
+    result .= .-ifft(Geom, fft(Geom, f⃗s, rs) .⋅ fft(Geom, g⃗s, rs), rs)
     nothing
 end
