@@ -18,7 +18,8 @@ makedocs(
         "Theoretical background" => "theory.md",
         "Getting started" => "basics.md",
         "Examples" => "examples.md",
-        "Library" => [
+        "Extensions" => "extensions.md",
+        "API Reference" => [
             "Public" => "public.md",
             "Internal" => "internal.md",
         ],

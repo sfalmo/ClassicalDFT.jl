@@ -1,7 +1,7 @@
 module ClassicalDFTEnzymeCoreExt
 
 using EnzymeCore: EnzymeRules, Const, Duplicated, Active, make_zero!
-using EnzymeCore.EnzymeRules: AugmentedReturn, FwdConfig, RevConfigWidth
+using EnzymeCore.EnzymeRules: AugmentedReturn, FwdConfigWidth, RevConfigWidth
 using ClassicalDFT: ClassicalDFT, AbstractGeometry, conv!, Convplan
 
 # We have to provide a custom rule for convolutions as these will in general use FFTs internally, which Enzyme cannot differentiate at the moment.
@@ -10,7 +10,7 @@ using ClassicalDFT: ClassicalDFT, AbstractGeometry, conv!, Convplan
 EnzymeRules.inactive_type(::Type{<:Convplan}) = true
 EnzymeRules.inactive_kwarg(func::typeof(conv!), args...; kwargs...) = nothing
 
-function EnzymeRules.forward(config::FwdConfig, func::Const{typeof(conv!)}, ::Type{Const{Nothing}}, result::Union{Const,Duplicated}, ::Const{Type{Geom}}, fs::Union{Const,Duplicated}, gs::Union{Const,Duplicated}, args...; kwargs...) where {Geom<:AbstractGeometry}
+function EnzymeRules.forward(config::FwdConfigWidth{1}, func::Const{typeof(conv!)}, ::Type{Const{Nothing}}, result::Union{Const,Duplicated}, ::Const{Type{Geom}}, fs::Union{Const,Duplicated}, gs::Union{Const,Duplicated}, args...; kwargs...) where {Geom<:AbstractGeometry}
     if !(result isa Const)
         make_zero!(result.dval)
         if !(fs isa Const)

@@ -17,7 +17,7 @@ include("solvers.jl")
 
 export CartesianGeometry,
     PlanarGeometry, SphericalShellGeometry, SphericalGeometry,
-    floattype, total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels, integrate_func, conv!_func
+    total_dims, coordinate_axes, coordinate_mesh, coordinate_size, coordinate_labels
 export CompositeFunctional,
     NullFunctional,
     FMTFunctional,

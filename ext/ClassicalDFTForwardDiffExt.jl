@@ -1,16 +1,16 @@
 module ClassicalDFTForwardDiffExt
 
-using ForwardDiff: Dual, partials
+using ForwardDiff: Dual, Chunk, partials
 using StaticArrays
 using ClassicalDFT: ClassicalDFT, FMTFunctional, Φ!
 
 # Taken from ForwardDiff.jl/ext/ForwardDiffStaticArraysExt.jl
 @generated function dualize(::Type{T}, x::StaticArray) where {T}
     N = length(x)
-    dx = Expr(:tuple, [:(ForwardDiff.Dual{T}(x[$i], chunk, Val{$i}())) for i in 1:N]...)
-    V = StaticArrays.similar_type(x, ForwardDiff.Dual{T,eltype(x),N})
+    dx = Expr(:tuple, [:(Dual{T}(x[$i], chunk, Val{$i}())) for i in 1:N]...)
+    V = StaticArrays.similar_type(x, Dual{T,eltype(x),N})
     return quote
-        chunk = ForwardDiff.Chunk{$N}()
+        chunk = Chunk{$N}()
         $(Expr(:meta, :inline))
         return $V($(dx))
     end

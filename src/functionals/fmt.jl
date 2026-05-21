@@ -267,7 +267,7 @@ function FMTFunctional{T,Geom,Nspecies,Kind}(geom::Geom; σ=1, dΦ_mode=:analyti
     ensure_padding!(geom, maximum(σ))
     weights = ntuple(s -> FMTWeights(geom; σ=σ[s], kwargs...), Val(Nspecies))
     if dΦ_mode == :ForwardDiff
-        return FMTFunctional{T,Geom,Nspecies,Kind,:ForwardDiff,eltype(weights)}(geom, σ, weights)
+        return FMTFunctional{T,Geom,Nspecies,Kind,:ForwardDiff}(geom, σ, weights)
     end
     FMTFunctional{T,Geom,Nspecies,Kind,:analytic}(geom, σ, weights)
 end
@@ -309,15 +309,16 @@ function c1!_func(functional::FMTFunctional, ::Val{Nspecies}) where {Nspecies}
         dΦ!(∂Φ_∂n, ∂Φ_∂n⃗, functional, Val(mode), n, n⃗)
         for s in 1:Nspecies
             result[s] .= 0.0
-            for a in keys(∂Φ_∂n)
-                conv!(conv_result, ∂Φ_∂n[a], weights[s].δn_δρ[a])
+            map(values(∂Φ_∂n), values(weights[s].δn_δρ)) do ∂Φ_∂na, δn_δρa
+                conv!(conv_result, ∂Φ_∂na, δn_δρa)
                 result[s] .-= conv_result
             end
-            for a in keys(∂Φ_∂n⃗)
-                conv!(conv_result, ∂Φ_∂n⃗[a], weights[s].δn⃗_δρ[a])
+            map(values(∂Φ_∂n⃗), values(weights[s].δn⃗_δρ)) do ∂Φ_∂n⃗a, δn⃗_δρa
+                conv!(conv_result, ∂Φ_∂n⃗a, δn⃗_δρa)
                 result[s] .-= conv_result
             end
         end
+        nothing
     end
 end
 

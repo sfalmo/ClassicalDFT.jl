@@ -3,8 +3,16 @@
 ## General notes
 
 ClassicalDFT.jl makes heavy use of Julia's type system and its multiple dispatch capabilities.
-In particular, various aspects of a classical DFT calculation, such as the geometry of the system, the specific density functional one wants to use, the numerical solution method for the self-consistent Euler-Lagrange equation, etc., are implemented as concrete types (or "classes" if you are used to the usual object-oriented terminology).
-Common functions which are required in the calculation, e.g. how to compute integrals and convolutions in the considered geometry, how to evaluate ``F_\mathrm{exc}(\mathbf{r}; [\rho], T)`` and ``c_1(\mathbf{r}; [\rho], T)`` for the given functional, or how to perform an iteration step, are specialized on these types.
+In particular, various aspects of a classical DFT calculation, such as
+- the geometry of the system,
+- the specific density functional one wants to use,
+- the numerical solution method for the self-consistent Euler-Lagrange equation,
+are implemented as concrete types (or "classes" if you are used to the usual object-oriented terminology).
+Common functions which are required in the calculation, e.g.
+- how to compute integrals and convolutions in the considered geometry,
+- how to evaluate ``F_\mathrm{exc}([\rho], T)`` and ``c_1(\vec{r}; [\rho], T)`` for the given functional,
+- how to perform an iteration step,
+are specialized on these types.
 Julia's multiple dispatch mechanism then selects the correct implementation by choosing the method with a signature that matches as specifically as possible the types of the given arguments.
 
 #### Example
@@ -35,8 +43,8 @@ Refer to `src/functionals/fmt.jl` to see how this is done for the available FMT 
 
 ### Mean-field
 
-If your functional is of mean-field type, you may use the constructor [`MeanFieldFunctional`](@ref) and provide the mean-field part ``\phi(r)`` of your interaction potential as a function in the keyword argument `ϕ_MF_func`.
-However, be aware that, depending on the considered geometry, ``\phi(r)`` may need to be integrated out first.
+If your functional is of mean-field type, you may use the constructor [`MeanFieldFunctional`](@ref) and provide the mean-field part ``\phi_\mathrm{MF}(r)`` of your interaction potential as a function in the keyword argument `ϕ_MF_func`.
+However, be aware that, depending on the considered geometry, ``\phi_\mathrm{MF}(r)`` may need to be integrated out first.
 Refer to `src/functionals/meanfield.jl` to see how this is done for the available mean-field functionals.
 
 ### General functionals
@@ -53,7 +61,7 @@ The following is a rough sketch of a functional implementing the local density a
 
 ```julia
 using ClassicalDFT
-import ClassicalDFT: Fexc_func, c1!_func, AbstractGeometry, AbstractFunctional
+import ClassicalDFT: AbstractGeometry, AbstractFunctional, Fexc_func, c1!_func, integrate_func
 
 struct LDAFunctional{T<:Real,Geom<:AbstractGeometry{T},Nspecies} <: AbstractFunctional{T,Geom,Nspecies}
     geom::Geom
@@ -92,7 +100,7 @@ end
     [`Fexc_func`](@ref) returns a *function* (named `Fexc` above), which is suitable for evaluating the excess free energy ``F_\mathrm{exc}([\{\rho_i\}], T)`` given a set of density profiles `ρ` and the temperature `T`.
     (We use `NTuple{Nspecies}`s for all species-resolved quantities; each item in the tuple corresponds to an individual species.)
     Similarly, [`c1!_func`](@ref) should return a *function* (named `c1!` above), with which the species-wise one-body direct correlation functionals  ``c_{1,i}(\vec{r}; [\{\rho_i\}], T)`` can be evaluated and saved in the provided argument `result`.
-    Working with closures is both performant and convenient:
+    Working with closures in this way is both performant and convenient:
     As the functionals ``c_{1,i}(\vec{r}; [\{\rho_i\}], T)`` and ``F_\mathrm{exc}([\{\rho_i\}], T)`` may be calculated many times when solving the Euler-Lagrange equations, it is advisable to preallocate and reuse buffers, which is easily achieved with this workflow.
 
 !!! warning

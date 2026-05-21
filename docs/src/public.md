@@ -52,6 +52,7 @@ Pages = ["functionals.jl"]
     If this argument is set to `:analytic`, the partial derivatives of ``\Phi(\{n_\alpha(\vec{r})\})`` are evaluated via analytical expressions, provided these are implemented for the given functional.
     If `dΦ_mode` is set to `:ForwardDiff`, the partial derivatives of ``\Phi(\{n_\alpha(\vec{r})\})`` are evaluated via forward-mode automatic differentiation.
     This method is generic and only requires to implement an analytical expression for ``\Phi(\{n_\alpha(\vec{r})\})``, but *not* for its partial derivatives.
+    See also the corresponding [example](@ref ForwardDiff-Example).
 
 !!! note
     [ForwardDiff](https://github.com/JuliaDiff/ForwardDiff.jl) must be installed and loaded to use `dΦ_mode=:ForwardDiff`.

@@ -59,6 +59,8 @@ using LinearAlgebra
         end
 
         @testset "sphere intersection" begin
+            using ClassicalDFT: conv!_func
+
             function sphere_intersection(d; R1=1.0, R2=1.0)
                 R1 > R2 || error("R1 must be larger than R2")
                 if d >= R1 + R2
