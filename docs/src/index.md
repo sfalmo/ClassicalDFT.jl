@@ -17,7 +17,7 @@ You may also `git clone` this repository and `add` or `dev` the local path.
 ## Features
 
 - Implementations of common [functionals](@ref Functionals) in different [geometries](@ref Geometries)
-- Simple [`solve`](@ref Solvers) interface
+- Simple [`solve`](@ref) interface
 - Monitoring with [callbacks](@ref Callbacks)
 - Easy to [extend and customize](@ref Development-guide)
 
