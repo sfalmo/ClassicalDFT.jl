@@ -12,7 +12,8 @@ test:
     - julia -e 'using Pkg; Pkg.add("Coverage");
       import ClassicalDFT; cd(joinpath(dirname(pathof(ClassicalDFT)), ".."));
       using Coverage; cl, tl = get_summary(process_folder());
-      println("(", cl/tl*100, "%) covered")'
+      println(cl/tl*100, "% covered")'
+  coverage: '/\d+(?:\.\d+)?/'
 
 
 pages:
