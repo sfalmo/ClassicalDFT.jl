@@ -8,9 +8,9 @@ test:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - julia -e 'using Pkg; Pkg.clone(pwd()); Pkg.build("ClassicalDFT"); Pkg.test("ClassicalDFT"; coverage = true)'
+    - julia -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.build("ClassicalDFT"); Pkg.test("ClassicalDFT"; coverage = true)'
     - julia -e 'using Pkg; Pkg.add("Coverage");
-      import MyPackage; cd(joinpath(dirname(pathof(ClassicalDFT)), ".."));
+      import ClassicalDFT; cd(joinpath(dirname(pathof(ClassicalDFT)), ".."));
       using Coverage; cl, tl = get_summary(process_folder());
       println("(", cl/tl*100, "%) covered")'
 
