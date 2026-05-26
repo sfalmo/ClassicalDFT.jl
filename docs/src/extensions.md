@@ -71,7 +71,7 @@ c1 = c1_func(functional)
 c1_analytic = c1(ρ)
 c1_autodiff = -gradient(Reverse, Duplicated(Fexc, make_zero(Fexc)), ρ)[1] / dx
 plot(geom, c1_analytic, label="c1 (analytic)")
-plot!(geom, c1_analytic, label="c1 (autodiff)")
+plot!(geom, c1_autodiff, label="c1 (autodiff)")
 savefig("Enzyme_c1_autodiff.svg"); nothing # hide
 ```
 
