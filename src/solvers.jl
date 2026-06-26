@@ -160,6 +160,7 @@ The function returns a NamedTuple with the following keys:
   - `solver`: [Solve method](@ref Solvers). Default: [`PicardSolver`](@ref) with default keyword arguments
   - `tol`: Value of ``\\Vert \\Delta \\rho_\\mathrm{EL}(\\vec{r}) \\Vert_\\infty`` for which convergence is declared, whereby ``\\Delta \\rho_\\mathrm{EL}(\\vec{r})`` is the difference of right and left hand side of the Euler-Lagrange equation. Default: a reasonable value for the utilized floating-point precision, but no less than `1e-8`
   - `maxiter`: Maximum number of iterations. Default: `10000`
+  - `c1!`: Function for evaluating ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` in-place. Default: standard implementation as returned by [`c1!_func`](@ref) for the given `functional`
   - `iterate_logρ`: Whether to take the logarithm of the Euler-Lagrange equation and use ``\\log\\rho(\\vec{r})`` for iteration. Default: `false`
   - `boundary_to_NaN`: Whether to set the values of all output arrays to `NaN` within regions that are controlled by the boundary conditions of the considered geometry. Default: `false`
   - `callbacks`: [Callbacks](@ref) that are invoked in each iteration. Default: none
@@ -173,7 +174,21 @@ The function returns a NamedTuple with the following keys:
 
 See also [Geometries](@ref), [Functionals](@ref), [Solvers](@ref), [Callbacks](@ref).
 """
-function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}; T::Real=1.0, μ=(missing for _ in 1:Nspecies), ρ̄=(missing for _ in 1:Nspecies), Vext=(0 for _ in 1:Nspecies), ρ_init=(0 for _ in 1:Nspecies), solver::AbstractSolver=PicardSolver(functional), tol::Real=max(1e-8, eps(100 * one(floattype(functional)))), maxiter::Int=10000, iterate_logρ::Bool=false, boundary_to_NaN::Bool=false, callbacks::MaybeIterable{AbstractCallback}=()) where {Nspecies}
+function solve(
+    functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies};
+    T::Real = 1.0,
+    μ = (missing for _ in 1:Nspecies),
+    ρ̄ = (missing for _ in 1:Nspecies),
+    Vext = (0 for _ in 1:Nspecies),
+    ρ_init = (0 for _ in 1:Nspecies),
+    solver::AbstractSolver = PicardSolver(functional),
+    tol::Real = max(1e-8, eps(100 * one(floattype(functional)))),
+    maxiter::Int = 10000,
+    iterate_logρ::Bool = false,
+    c1! = c1!_func(functional),
+    boundary_to_NaN::Bool = false,
+    callbacks::MaybeIterable{AbstractCallback} = ()
+    ) where {Nspecies}
     # Vext and ρ_init may be given as a single array which applies to all species. However, an array is iterable and may therefore throw off the following function which normalizes all species-dependent iterables to tuples. Hence, wrap Vext and ρ_init in a tuple to be safe.
     Vext = Vext isa AbstractArray{<:Real} ? ntuple(_ -> Vext, Val(Nspecies)) : Vext
     ρ_init = ρ_init isa AbstractArray{<:Real} ? ntuple(_ -> ρ_init, Val(Nspecies)) : ρ_init
@@ -190,11 +205,10 @@ function solve(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies
     geom = geometry(functional)
     Vext = ntuple(s -> init_array(Vext[s], geom), Val(Nspecies))
     ρ = ntuple(s -> init_array(ρ_init[s], geom), Val(Nspecies))
-    c1! = c1!_func(functional)
     for s in 1:Nspecies
         set_boundary!(ρ[s], geom)
     end
-    integrate = integrate_func(geom)
+    integrate = integrate_func(geom; with_boundary=false)
     # Main iteration loop put behind function barrier for performance
     @info "starting iteration"
     iteration_loop!(ρ, functional, c1!, integrate, T, μ, ρ̄, Vext, solver, tol, maxiter, iterate_logρ, boundary_to_NaN, callbacks)
@@ -213,7 +227,7 @@ function iteration_loop!(ρ::NTuple{Nspecies,<:AbstractArray}, functional, c1!, 
     ρEL = ntuple(s -> zero(ρ[s]), Val(Nspecies))
     ΔρEL = ntuple(s -> zero(ρ[s]), Val(Nspecies))
     ΔρELabsmax = ntuple(s -> Inf, Val(Nspecies))
-    V = volume(geom)
+    V = volume(geom; with_boundary=false)
     βVext = ntuple(s -> Vext[s] ./ T, Val(Nspecies))
     βμ_fix = ntuple(s -> μ[s] / T, Val(Nspecies))
     ρ̄_fix = ntuple(s -> ρ̄[s], Val(Nspecies))

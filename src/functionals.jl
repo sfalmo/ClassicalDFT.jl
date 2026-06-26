@@ -48,8 +48,8 @@ For the case of a single species, the following method is additionally defined:
 
     Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0)::Real
 """
-function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspecies}) where {Nspecies}
-    Fexc = Fexc_func(functional)
+function Ω_func(functional::AbstractFunctional, ::Val{Nspecies}) where {Nspecies}
+    Fexc = Fexc_func(functional, Val(Nspecies))
     integrate = integrate_func(geometry(functional))
     idplusext = zeros(coordinate_size(geometry(functional)))
     function Ω(ρ::NTuple{Nspecies,<:AbstractArray}, Vext::NTuple{Nspecies,<:AbstractArray}, μ::NTuple{Nspecies,<:Real}, T::Real=1.0)
@@ -61,7 +61,15 @@ function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,Nspeci
         end
         result
     end
-    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0) = Ω((ρ,), (Vext,), (μ,), T)
+end
+
+Ω_func(functional::AbstractFunctional) = Ω_func(functional, Val(nspecies(functional)))
+
+# Single species wrapper
+function Ω_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,1})
+    Ω_tuple = Ω_func(functional, Val(1))
+    Ω(ρ::NTuple{1,<:AbstractArray}, Vext::NTuple{1,<:AbstractArray}, μ::NTuple{1,<:Real}, T::Real=1.0) = Ω_tuple(ρ, Vext, μ, T)
+    Ω(ρ::AbstractArray, Vext::AbstractArray, μ::Real, T::Real=1.0) = Ω_tuple((ρ,), (Vext,), (μ,), T)
 end
 
 """
@@ -78,9 +86,7 @@ For the case of a single species, the following method is additionally defined:
 
     Fexc(ρ::AbstractArray, T::Real=1.0)::Real
 """
-function Fexc_func(functional::AbstractFunctional)
-    Fexc_func(functional, Val(nspecies(functional)))
-end
+Fexc_func(functional::AbstractFunctional) = Fexc_func(functional, Val(nspecies(functional)))
 
 # Single species wrapper
 function Fexc_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,1})
@@ -109,15 +115,15 @@ c1!_func(functional::AbstractFunctional) = c1!_func(functional, Val(nspecies(fun
 function c1!_func(functional::AbstractFunctional{<:Real,<:AbstractGeometry,1})
     c1!_tuple = c1!_func(functional, Val(1))
     c1!(result::NTuple{1,<:AbstractArray}, ρ::NTuple{1,<:AbstractArray}, T::Real=1.0) = c1!_tuple(result, ρ, T)
-    function c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0)
-        c1!_tuple((result,), (ρ,), T)
-    end
+    c1!(result::AbstractArray, ρ::AbstractArray, T::Real=1.0) = c1!_tuple((result,), (ρ,), T)
 end
 
 """
-    c1_func(functional::AbstractFunctional)
+    c1_func(args...)
 
-Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)`` according to the given `functional`. Contrary to [`c1!_func`](@ref), the result is returned instead of mutated in-place.
+Return a function to evaluate the species-resolved one-body direct correlation functional ``c_{1,i}(\\vec{r}; [\\{\\rho_i\\}], T)``.
+Contrary to [`c1!_func`](@ref), the result is returned instead of mutated in-place.
+However, note that [`c1!_func`](@ref) is still used under the hood and that it receives all arguments of this function.
 
 The returned function defines the method
 
@@ -128,8 +134,8 @@ For the case of a single species, the following method is additionally defined:
 
     c1(ρ::AbstractArray, T::Real=1.0)::AbstractArray
 """
-function c1_func(functional::AbstractFunctional)
-    c1! = c1!_func(functional)
+function c1_func(args...)
+    c1! = c1!_func(args...)
     function c1(ρ, T::Real=1.0)
         result = zero.(ρ)
         c1!(result, ρ, T)

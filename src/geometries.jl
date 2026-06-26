@@ -82,13 +82,27 @@ coordinate_labels(::Type{<:AbstractGeometry})
 coordinate_labels(geom::AbstractGeometry) = coordinate_labels(typeof(geom))
 
 """
-    integrate_func(geom::AbstractGeometry)
+    volume_element(geom::AbstractGeometry)
 
-Return the integration function of the geometry `geom`.
+Return the volume element of the geometry `geom`, which may be a constant number or a one-body field consistent with the coordinate mesh.
 """
-integrate_func(geom::AbstractGeometry)
+volume_element(geom::AbstractGeometry)
 
-integrate(geom::AbstractGeometry, args...; kwargs...) = integrate_func(geom)(args...; kwargs...)
+"""
+    integrate_func(geom::AbstractGeometry; with_boundary=true)
+
+Return the integration function of the geometry `geom`, which may exclude the boundary regions depending on `with_boundary`.
+"""
+function integrate_func(geom::AbstractGeometry; with_boundary=true)
+    dV = volume_element(geom)
+    buffer = zeros(coordinate_size(geom))
+    function integrate(fs)
+        buffer .= fs .* dV
+        sum(geom, buffer; with_boundary)
+    end
+end
+
+integrate(geom::AbstractGeometry, fs; kwargs...) = integrate_func(geom; kwargs...)(fs)
 
 """
     conv!_func(geom::AbstractGeometry; kwargs...)
@@ -137,22 +151,22 @@ end
 set_boundary!(a::AbstractArray, geom::AbstractGeometry, value::Real) = set_boundary!(r⃗ -> value, a, geom)
 
 """
-    sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
+    sum(geom::AbstractGeometry, a::AbstractArray; with_boundary=true)
 
-Sum all elements of `a` which are not in the boundary of geometry `geom`.
+Sum all elements of `a` geometry `geom` and optionally exclude regions with are in the boundary depending on `with_boundary`.
 """
-function sum_without_boundary(geom::AbstractGeometry, a::AbstractArray)
-    mapreduce((r⃗, ai) -> isboundary(geom, r⃗) ? zero(eltype(a)) : ai, +, coordinate_mesh(geom), a; init=zero(eltype(a)))
+function sum(geom::AbstractGeometry, a::AbstractArray; with_boundary=true)
+    mapreduce((r⃗, ai) -> !with_boundary && isboundary(geom, r⃗) ? zero(eltype(a)) : ai, +, coordinate_mesh(geom), a; init=zero(eltype(a)))
 end
 
 """
-    volume(geom::AbstractGeometry)
+    volume(geom::AbstractGeometry; with_boundary=false)
 
-Return the volume of the system with geometry `geom`, thereby excluding regions within the boundary as determined by [`isboundary`](@ref).
+Return the volume of the system with geometry `geom`, thereby potentially excluding regions within the boundary as determined by [`isboundary`](@ref).
 """
-function volume(geom::AbstractGeometry)
+function volume(geom::AbstractGeometry; with_boundary=false)
     a = ones(floattype(geom), coordinate_size(geom))
-    integrate(geom, a)
+    integrate(geom, a; with_boundary)
 end
 
 """
@@ -200,10 +214,7 @@ coordinate_labels(::Type{<:CartesianGeometry{1}}) = ("x",)
 coordinate_labels(::Type{<:CartesianGeometry{2}}) = ("x", "y")
 coordinate_labels(::Type{<:CartesianGeometry{3}}) = ("x", "y", "z")
 
-function integrate_func(geom::CartesianGeometry)
-    dr = prod(geom.dr⃗)
-    fs -> dr * sum_without_boundary(geom, fs)
-end
+volume_element(geom::CartesianGeometry) = prod(geom.dr⃗)
 
 function conv!_func(geom::CartesianGeometry{1}; mode=:fft)
     dx = geom.dr⃗[1]
@@ -283,10 +294,7 @@ coordinate_axes(geom::PlanarGeometry) = (geom.zs,)
 
 coordinate_labels(::Type{<:PlanarGeometry}) = ("z",)
 
-function integrate_func(geom::PlanarGeometry)
-    dz = geom.dz
-    fs -> dz * sum_without_boundary(geom, fs)
-end
+volume_element(geom::PlanarGeometry) = geom.dz
 
 function conv!_func(geom::PlanarGeometry; mode=:fft)
     dz = geom.dz
@@ -366,11 +374,7 @@ coordinate_axes(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = (ge
 
 coordinate_labels(::Type{<:Union{<:SphericalGeometry,<:SphericalShellGeometry}}) = ("r",)
 
-function integrate_func(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry})
-    dr = geom.dr
-    rssq = geom.rs .^ 2
-    fs -> 4π * dr * sum_without_boundary(geom, fs .* rssq)
-end
+volume_element(geom::Union{<:SphericalGeometry,<:SphericalShellGeometry}) = 4π * geom.dr * geom.rs .^ 2
 
 isboundary(geom::SphericalGeometry, r⃗::SVector{1}) = r⃗[1] > geom.R
 
